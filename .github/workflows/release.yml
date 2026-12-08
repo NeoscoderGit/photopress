@@ -76,11 +76,10 @@ jobs:
             --android-min-sdk-version "$MIN_SDK" \
             --verbose
 
-  # Task 4.3: enable only after the first manual publish (4.2) and after turning on automated
-  # publishing on pub.dev (package admin, GitHub Actions, repository <org>/<repo>, tag pattern v{{version}}).
+  # Enabled 2026-12-08 (task 4.3): pub.dev automated publishing is on for NeoscoderGit/photopress,
+  # tag pattern v{{version}}. To pause it, add `if: ${{ false }}` here.
   publish:
     needs: precompile
-    if: ${{ false }}  # 4.3: replace with `if: ${{ true }}` (or delete this line) to enable
     runs-on: ubuntu-24.04
     environment: pub.dev  # optional: add required reviewers in the repo settings
     permissions:
