@@ -65,9 +65,9 @@ jobs:
           CARGO_BUILD_JOBS: '4'
         run: |
           test -n "$PRIVATE_KEY" || { echo "secret CARGOKIT_PRIVATE_KEY is not set"; exit 1; }
-          sh cargokit/run_build_tool.sh precompile-binaries \
+          bash "$GITHUB_WORKSPACE/cargokit/run_build_tool.sh" precompile-binaries \
             --repository "${GITHUB_REPOSITORY}" \
-            --manifest-dir rust/bindings/flutter \
+            --manifest-dir "$GITHUB_WORKSPACE/rust/bindings/flutter" \
             --target aarch64-linux-android \
             --target armv7-linux-androideabi \
             --target x86_64-linux-android \
