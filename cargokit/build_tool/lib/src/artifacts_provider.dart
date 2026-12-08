@@ -133,12 +133,19 @@ class ArtifactProvider {
         if (!File(downloadedPath).existsSync()) {
           final signatureFileName =
               PrecompileBinaries.signatureFileName(target, artifact);
-          await _tryDownloadArtifacts(
-            crateHash: crateHash,
-            fileName: fileName,
-            signatureFileName: signatureFileName,
-            finalPath: downloadedPath,
-          );
+          // PhotoPress patch: a network failure (offline, firewall, proxy) falls back to a
+          // source build instead of failing the app build.
+          try {
+            await _tryDownloadArtifacts(
+              crateHash: crateHash,
+              fileName: fileName,
+              signatureFileName: signatureFileName,
+              finalPath: downloadedPath,
+            );
+          } on Exception catch (e) {
+            _log.warning(
+                'Precompiled binary download failed ($e); building from source.');
+          }
         }
         if (File(downloadedPath).existsSync()) {
           artifactsForTarget.add(Artifact(
