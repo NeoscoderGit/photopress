@@ -1,0 +1,207 @@
+/// This is copied from Cargokit (which is the official way to use it currently)
+/// Details: https://fzyzcjy.github.io/flutter_rust_bridge/manual/integrate/builtin
+
+import java.nio.file.Paths
+import javax.inject.Inject
+import org.apache.tools.ant.taskdefs.condition.Os
+import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.tasks.OutputDirectory
+import org.gradle.process.ExecOperations
+
+CargoKitPlugin.file = buildscript.sourceFile
+
+apply plugin: CargoKitPlugin
+
+class CargoKitExtension {
+    String manifestDir; // Relative path to folder containing Cargo.toml
+    String libname; // Library name within Cargo.toml. Must be a cdylib
+}
+
+abstract class CargoKitBuildTask extends DefaultTask {
+
+    @Inject
+    abstract ExecOperations getExecOperations()
+
+    @Input
+    String buildMode
+
+    @Input
+    String buildDir
+
+    @OutputDirectory
+    abstract DirectoryProperty getJniLibsDir()
+
+    @Input
+    String ndkVersion
+
+    @Input
+    String sdkDirectory
+
+    @Input
+    int compileSdkVersion;
+
+    @Input
+    int minSdkVersion;
+
+    @Input
+    String pluginFile
+
+    @Input
+    List<String> targetPlatforms
+
+    @TaskAction
+    def build() {
+        if (project.cargokit.manifestDir == null) {
+            throw new GradleException("Property 'manifestDir' must be set on cargokit extension");
+        }
+
+        if (project.cargokit.libname == null) {
+            throw new GradleException("Property 'libname' must be set on cargokit extension");
+        }
+
+        def executableName = Os.isFamily(Os.FAMILY_WINDOWS) ? "run_build_tool.cmd" : "run_build_tool.sh"
+        def path = Paths.get(new File(pluginFile).parent, "..", executableName);
+
+        def manifestDir = Paths.get(project.buildscript.sourceFile.parent, project.cargokit.manifestDir)
+
+        def rootProjectDir = project.rootProject.projectDir
+
+        if (!Os.isFamily(Os.FAMILY_WINDOWS)) {
+            execOperations.exec {
+                commandLine 'chmod', '+x', path
+            }
+        }
+
+        execOperations.exec {
+            executable path
+            args "build-gradle"
+            environment "CARGOKIT_ROOT_PROJECT_DIR", rootProjectDir
+            environment "CARGOKIT_TOOL_TEMP_DIR", "${buildDir}/build_tool"
+            environment "CARGOKIT_MANIFEST_DIR", manifestDir
+            environment "CARGOKIT_CONFIGURATION", buildMode
+            environment "CARGOKIT_TARGET_TEMP_DIR", buildDir
+            environment "CARGOKIT_OUTPUT_DIR", jniLibsDir.get().asFile.path
+            environment "CARGOKIT_NDK_VERSION", ndkVersion
+            environment "CARGOKIT_SDK_DIR", sdkDirectory
+            environment "CARGOKIT_COMPILE_SDK_VERSION", compileSdkVersion
+            environment "CARGOKIT_MIN_SDK_VERSION", minSdkVersion
+            environment "CARGOKIT_TARGET_PLATFORMS", targetPlatforms.join(",")
+            environment "CARGOKIT_JAVA_HOME", System.properties['java.home']
+        }
+    }
+}
+
+class CargoKitPlugin implements Plugin<Project> {
+
+    static String file;
+
+    private Plugin findFlutterPlugin(Project rootProject) {
+        _findFlutterPlugin(rootProject.childProjects)
+    }
+
+   private Plugin _findFlutterPlugin(Map projects) {
+        for (project in projects) {
+            for (plugin in project.value.getPlugins()) {
+                if (plugin.class.name == "com.flutter.gradle.FlutterPlugin" || plugin.class.name == "FlutterPlugin") {
+                    return plugin;
+                }
+            }
+            def plugin = _findFlutterPlugin(project.value.childProjects);
+            if (plugin != null) {
+                return plugin;
+            }
+        }
+        return null;
+    }
+
+    @Override
+    void apply(Project project) {
+        def plugin = findFlutterPlugin(project.rootProject);
+
+        project.extensions.create("cargokit", CargoKitExtension)
+
+        if (plugin == null) {
+            print("Flutter plugin not found, CargoKit plugin will not be applied.")
+            return;
+        }
+
+        // PhotoPress patch: the legacy `applicationVariants`/`libraryVariants` and the
+        // `android.sourceSets`/`sdkDirectory`/`minSdkVersion` DSL are gone in AGP 9 with the new
+        // DSL. Use the `androidComponents` variant API of this (library) project, which exists in
+        // AGP 8.12 and 9.x, and take every value from this project's own DSL.
+        def components = project.extensions.findByName("androidComponents")
+        if (components == null) {
+            throw new GradleException("CargoKit needs the Android Gradle Plugin (com.android.library) applied before it.")
+        }
+
+        components.onVariants(components.selector().all()) { variant ->
+
+            final String buildType = variant.buildType
+            final String taskName = "cargokitCargoBuild${project.cargokit.libname.capitalize()}${buildType.capitalize()}"
+
+            // PhotoPress patch: the crate is built with this plugin's own NDK (android/build.gradle),
+            // not the app's flutter.ndkVersion; libaom needs the version in crate/.cargo/config.toml.
+            def ndk = project.android.ndkVersion
+            if (ndk == null) {
+                throw new GradleException("Please set 'android.ndkVersion' in the plugin's build.gradle.")
+            }
+
+            List<String> platforms
+            try {
+                platforms = com.flutter.gradle.FlutterPluginUtils.getTargetPlatforms(project).collect()
+            } catch (Exception ignored) {
+                platforms = plugin.getTargetPlatforms().collect()
+            }
+
+            // PhotoPress patch: build only the ABIs Flutter asks for (target-platform), so a phone
+            // debug run builds one ABI. Release ships the ARM ABIs only (decision, session 11):
+            // Flutter's default target list includes android-x64, which is dropped here. x86_64
+            // stays in debug and profile (emulator).
+            if (buildType == "release") {
+                platforms = platforms.findAll { it != "android-x64" }
+                if (platforms.isEmpty()) {
+                    throw new GradleException("A release build needs android-arm64 or android-arm; x86_64 is for debug and profile only.")
+                }
+            }
+
+            def cargoBuildDir = project.layout.buildDirectory.dir("build").get().asFile.path
+            def sdkDir = components.sdkComponents.sdkDirectory.get().asFile.path
+            def compileSdkRaw = project.android.compileSdk
+            if (compileSdkRaw == null) {
+                throw new GradleException("Please set 'compileSdk' in the plugin's build.gradle.")
+            }
+            def compileSdk
+            try {
+                compileSdk = compileSdkRaw as int
+            } catch (Exception ignored) {
+                throw new GradleException("CargoKit needs a numeric compileSdk, got '${compileSdkRaw}'.")
+            }
+            def minSdk = variant.minSdk.apiLevel as int
+
+            // Several variants of one build type (flavors) share one cargo build, but each variant
+            // still gets the generated jniLibs source directory below.
+            def task
+            if (project.tasks.names.contains(taskName)) {
+                task = project.tasks.named(taskName)
+            } else {
+                task = project.tasks.register(taskName, CargoKitBuildTask) { t ->
+                t.buildMode = buildType
+                t.buildDir = cargoBuildDir
+                t.jniLibsDir.set(project.layout.buildDirectory.dir("jniLibs/${buildType}"))
+                t.ndkVersion = ndk
+                t.sdkDirectory = sdkDir
+                t.minSdkVersion = minSdk
+                t.compileSdkVersion = compileSdk
+                t.targetPlatforms = platforms
+                t.pluginFile = CargoKitPlugin.file
+                // cargo is incremental itself; the JNI libraries must always be refreshed.
+                t.outputs.upToDateWhen { false }
+                }
+            }
+
+            // The task output is a generated jniLibs source directory (<abi>/lib*.so); AGP wires the
+            // task dependency into the native-libs merge of this variant.
+            variant.sources.jniLibs.addGeneratedSourceDirectory(task, { t -> t.jniLibsDir } as kotlin.jvm.functions.Function1)
+        }
+    }
+}

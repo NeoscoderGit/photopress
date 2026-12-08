@@ -1,0 +1,39 @@
+name: photopress
+description: "On-device photo compression for Flutter: AVIF or WebP of at most 80 KB in a 1920x1080 frame, backed by a Rust engine."
+version: 0.1.0
+repository: https://github.com/NeoscoderGit/photopress
+issue_tracker: https://github.com/NeoscoderGit/photopress/issues
+topics:
+  - image-compression
+  - avif
+  - photo
+  - webp
+  - rust
+screenshots:
+  - description: "Photo flow: decode, fit into 1920x1080, rotate, encode under the 80,000 byte cap, preview."
+    path: doc/diagrams/photo-flow.png
+  - description: "Inside the package: Dart API, generated bridge, Rust binding, core and codec adapters."
+    path: doc/diagrams/package-layers.png
+  - description: "App lifecycle: create one engine, compress each photo, delete the original only after the server confirms."
+    path: doc/diagrams/app-lifecycle.png
+
+environment:
+  sdk: '>=3.12.0 <4.0.0'
+  flutter: '>=3.44.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_rust_bridge: 2.13.0
+  meta: ^1.15.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  plugin:
+    platforms:
+      android:
+        ffiPlugin: true

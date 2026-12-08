@@ -1,0 +1,96 @@
+# Mirror CI template. scripts/stage_pub_package.py copies it to .github/workflows/release.yml in the
+# staged tree, which scripts/sync_mirror.sh pushes to the public mirror. It does not run in the monorepo.
+#
+# On a tag vX.Y.Z push:
+#   1. precompile: cargokit `precompile-binaries` for 3 Android ABIs, signed (ed25519) with the secret
+#      CARGOKIT_PRIVATE_KEY, uploaded to the mirror's Releases (tag precompiled_<crate hash>).
+#   2. publish: pub.dev automated publishing (OIDC). DISABLED until the first manual publish (4.2) is
+#      done and automated publishing is enabled on pub.dev for this repo (tag pattern v{{version}}).
+name: release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  precompile:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    permissions:
+      contents: write  # cargokit creates the precompiled_<hash> release and uploads assets
+    env:
+      NDK_VERSION: 27.2.12479018
+      MIN_SDK: '24'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+
+      - name: Check tag matches pubspec version
+        run: |
+          v=$(sed -n 's/^version: *//p' pubspec.yaml | head -n1)
+          test "v$v" = "${GITHUB_REF_NAME}" || { echo "tag ${GITHUB_REF_NAME} != pubspec $v"; exit 1; }
+
+      - name: Install cmake and nasm
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends cmake nasm
+
+      - name: Install Rust (toolchain pinned in rust/rust-toolchain.toml)
+        working-directory: rust
+        run: |
+          rustup show active-toolchain || rustup toolchain install
+          rustc --version
+
+      - name: Install Android NDK ${{ env.NDK_VERSION }}
+        run: |
+          SDK="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          "$SDK/cmdline-tools/latest/bin/sdkmanager" "ndk;${NDK_VERSION}"
+          echo "ANDROID_SDK=$SDK" >> "$GITHUB_ENV"
+
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2  # v2.23.0
+        with:
+          channel: stable
+
+      - name: Precompile and upload signed binaries
+        env:
+          PRIVATE_KEY: ${{ secrets.CARGOKIT_PRIVATE_KEY }}  # cargokit reads PRIVATE_KEY
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CARGOKIT_TOOL_TEMP_DIR: ${{ runner.temp }}/cargokit_tool
+          CARGO_BUILD_JOBS: '4'
+        run: |
+          test -n "$PRIVATE_KEY" || { echo "secret CARGOKIT_PRIVATE_KEY is not set"; exit 1; }
+          sh cargokit/run_build_tool.sh precompile-binaries \
+            --repository "${GITHUB_REPOSITORY}" \
+            --manifest-dir rust/bindings/flutter \
+            --target aarch64-linux-android \
+            --target armv7-linux-androideabi \
+            --target x86_64-linux-android \
+            --android-sdk-location "$ANDROID_SDK" \
+            --android-ndk-version "$NDK_VERSION" \
+            --android-min-sdk-version "$MIN_SDK" \
+            --verbose
+
+  # Task 4.3: enable only after the first manual publish (4.2) and after turning on automated
+  # publishing on pub.dev (package admin, GitHub Actions, repository <org>/<repo>, tag pattern v{{version}}).
+  publish:
+    needs: precompile
+    if: ${{ false }}  # 4.3: replace with `if: ${{ true }}` (or delete this line) to enable
+    runs-on: ubuntu-24.04
+    environment: pub.dev  # optional: add required reviewers in the repo settings
+    permissions:
+      contents: read
+      id-token: write  # pub.dev OIDC
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2  # v2.23.0
+        with:
+          channel: stable
+      - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b  # v1.8.2; exchanges the OIDC token for a pub.dev credential
+      - name: Publish
+        run: flutter pub publish --force

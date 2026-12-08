@@ -1,0 +1,33 @@
+[package]
+name = "photopress-flutter"
+version = "0.1.0"
+edition = "2021"
+description = "Flutter binding (flutter_rust_bridge v2): round-1 compression for the photopress Dart package (thin binding, no logic of its own)"
+
+[lib]
+name = "photopress_flutter"
+crate-type = ["cdylib", "staticlib", "rlib"]
+
+[dependencies]
+photopress-domain = { path = "../../domain" }
+photopress-core = { path = "../../core" }
+# Round 1 only: the AVIF and WebP encoders plus the always-on JPEG decoder, orienter, resizer and preview.
+photopress-adapters = { path = "../../adapters", default-features = false, features = ["avif", "webp"] }
+# flutter_rust_bridge v2 (add-flutter-package 1.1). Exact pin; must match the codegen version.
+flutter_rust_bridge = "=2.13.0"
+
+# Generated bridge code (`frb_generated.rs`) has landed; the scoped lint allows for it live on that
+# one module in `src/lib.rs`, as the napi crate does for `exports`. Everything else stays denied.
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+indexing_slicing = "deny"
+undocumented_unsafe_blocks = "deny"
+as_conversions = "deny"
+cast_possible_truncation = "deny"
+
+[lints.rust]
+unsafe_code = "deny"
+# `frb` attribute macros test this cfg.
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(frb_expand)'] }

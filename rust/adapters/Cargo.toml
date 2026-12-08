@@ -1,0 +1,43 @@
+[package]
+name = "photopress-adapters"
+version = "0.1.0"
+edition = "2021"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+indexing_slicing = "deny"
+undocumented_unsafe_blocks = "deny"
+as_conversions = "deny"
+cast_possible_truncation = "deny"
+
+[lints.rust]
+# Deliberately "deny" not "forbid": this is the one crate where a future FFI/codec
+# adapter may need a narrow, reviewed `unsafe` block; `deny` still blocks it by
+# default but allows a local `#[allow(unsafe_code)]` with justification.
+unsafe_code = "deny"
+
+[features]
+avif = ["dep:libavif-sys"]
+webp = ["dep:webp"]
+zstd = ["dep:zstd"]
+p256 = ["dep:p256", "dep:ecdsa"]
+fs = []
+
+[dependencies]
+photopress-domain = { path = "../domain" }
+photopress-core = { path = "../core" }
+# C JPEG decoder (libjpeg-turbo API, vendored and built statically): scanline decode
+# with DCT scaling for bounded-memory big sources (D6). Exact pin; build needs a C
+# compiler (and nasm on x86 for SIMD). Used in `jpeg_turbo.rs` only.
+mozjpeg-sys = { version = "=2.2.3", default-features = false, features = ["unwinding", "nasm_simd"] }
+fast_image_resize = { version = "=6.2.0" }
+jpeg-encoder = { version = "=0.7.1", default-features = false }
+libavif-sys = { version = "=0.18.0", default-features = false, features = ["codec-aom"], optional = true }
+webp = { version = "=0.3.1", default-features = false, optional = true }
+# Manifest compression (task 3.2): C zstd, adapter only, feature `zstd`. Exact pin.
+zstd = { version = "=0.13.3", default-features = false, optional = true }
+# Software P-256 signer/verifier (task 3.3): pure Rust, feature `p256`. Exact pins; same `sha2` 0.10 line as core.
+p256 = { version = "=0.13.2", default-features = false, features = ["ecdsa", "std"], optional = true }
+ecdsa = { version = "=0.16.9", default-features = false, features = ["der", "signing", "verifying", "std"], optional = true }

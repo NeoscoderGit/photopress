@@ -1,0 +1,43 @@
+// The Android Gradle Plugin builds the native code; cargokit runs cargo per ABI.
+
+group 'dev.photopress.photopress'
+version '0.1.0'
+
+// No buildscript classpath for the Android Gradle Plugin: the app's AGP (8.12 to 9.x) is already
+// on the classpath, and a second pinned version here would clash with it.
+
+rootProject.allprojects {
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+
+apply plugin: 'com.android.library'
+
+android {
+    if (project.android.hasProperty("namespace")) {
+        namespace 'dev.photopress.photopress'
+    }
+
+    compileSdkVersion 36
+
+    // Same NDK as crate/.cargo/config.toml (libaom needs it).
+    ndkVersion "27.2.12479018"
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    defaultConfig {
+        minSdkVersion 24
+    }
+}
+
+apply from: "../cargokit/gradle/plugin.gradle"
+cargokit {
+    // Relative to this file: the Rust binding crate (photopress-flutter).
+    manifestDir = "../rust/bindings/flutter"
+    libname = "photopress_flutter"
+}
