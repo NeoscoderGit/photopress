@@ -1,8 +1,10 @@
 # PhotoPress
 
+[![pub package](https://img.shields.io/pub/v/photopress.svg)](https://pub.dev/packages/photopress) [![License: BSD-3-Clause](https://img.shields.io/badge/license-BSD--3--Clause-blue.svg)](https://github.com/NeoscoderGit/photopress/blob/main/LICENSE)
+
 On-device photo compression for Flutter apps. Any phone photo becomes an AVIF of at most 80 KB, on the phone, with no network calls.
 
-Status: Android ready. iOS planned (gated on a Mac with Xcode, and it needs an iOS RAM adapter; until then every iPhone would get the Low tier).
+Platforms: Android. iOS support is planned.
 
 ## What is it?
 
@@ -17,15 +19,15 @@ Photos can then be signed, hash-chained and packed into sync packs that trickle 
 
 ## How it works
 
-![Photo flow: a JPEG path goes through the process lock, decode, fit into 1920x1080, EXIF rotation, an AVIF or WebP encoder with an 80,000 byte cap, and a JPEG preview, then returns to the app.](https://raw.githubusercontent.com/NeoscoderGit/photopress/v0.1.0/doc/diagrams/photo-flow.png)
+![Photo flow: a JPEG path goes through the process lock, decode, fit into 1920x1080, EXIF rotation, an AVIF or WebP encoder with an 80,000 byte cap, and a JPEG preview, then returns to the app.](https://raw.githubusercontent.com/NeoscoderGit/photopress/v0.2.0/doc/diagrams/photo-flow.png)
 
 One `compressPhoto` call: one photo at a time per app process, decode with bounded memory, fit into 1920x1080 without upscaling, strip metadata, encode under the 80,000 byte cap (thumbnail included), then build the JPEG preview. AVIF times feed the speed governor; WebP times do not.
 
-![Inside the package: your app calls the Dart API, which calls generated flutter_rust_bridge code, the photopress-flutter Rust binding, photopress-core and photopress-adapters, which wrap libavif, libwebp, mozjpeg, fast_image_resize and jpeg-encoder.](https://raw.githubusercontent.com/NeoscoderGit/photopress/v0.1.0/doc/diagrams/package-layers.png)
+![Inside the package: your app calls the Dart API, which calls generated flutter_rust_bridge code, the photopress-flutter Rust binding, photopress-core and photopress-adapters, which wrap libavif, libwebp, mozjpeg, fast_image_resize and jpeg-encoder.](https://raw.githubusercontent.com/NeoscoderGit/photopress/v0.2.0/doc/diagrams/package-layers.png)
 
-The Dart API calls Rust through `flutter_rust_bridge`. The core holds the pipeline; adapters wrap the codec libraries. cargokit compiles the engine per Android ABI when your app builds (a signed prebuilt library is planned).
+The Dart API calls Rust through `flutter_rust_bridge`. The core holds the pipeline; adapters wrap the codec libraries. cargokit downloads a signed prebuilt library per ABI from the GitHub mirror when available (verified by public key), falling back to compiling from source.
 
-![App lifecycle: create one engine at start, then for each photo capture, compress, show the preview, store or upload, and delete the original only after the server confirms; errors raise PhotoPressException; dispose at exit.](https://raw.githubusercontent.com/NeoscoderGit/photopress/v0.1.0/doc/diagrams/app-lifecycle.png)
+![App lifecycle: create one engine at start, then for each photo capture, compress, show the preview, store or upload, and delete the original only after the server confirms; errors raise PhotoPressException; dispose at exit.](https://raw.githubusercontent.com/NeoscoderGit/photopress/v0.2.0/doc/diagrams/app-lifecycle.png)
 
 Create one engine per run, compress each photo, store or upload the result, and delete the original only after the server confirms it is stored. Errors arrive as `PhotoPressException`; a background isolate creates its own engine.
 
@@ -44,26 +46,31 @@ More in [Performance](#performance).
 
 ## What's new
 
-From [CHANGELOG.md](https://github.com/NeoscoderGit/photopress/blob/v0.1.0/CHANGELOG.md), `[Unreleased] - 0.1.0`:
+From [CHANGELOG.md](https://github.com/NeoscoderGit/photopress/blob/v0.2.0/CHANGELOG.md), `0.2.0`:
 
+- Rust engine: native image input. JPEG, PNG, WebP, GIF, BMP, and TIFF decoded by the engine; HEIC/HEIF, AVIF, and RAW via the Android platform decoder (Android 9+/12+). Peak RAM at or below 100 MB per format.
+- Flutter package: `PhotoPressErrorCode.unsupportedFormat` and `PhotoPressEngine.supportedFormats()`.
+- Fixed: source builds for armeabi-v7a from pub.dev (dot-folder issue). Prebuilt libraries were not affected.
+
+Earlier (0.1.0):
 - Flutter package `photopress` (Android): `PhotoPressEngine.create()`, `compressPhoto(path, {format})` (AVIF or WebP), `CompressedPhoto`, sealed `PhotoPressException`, and an example app with round-trip measurement.
-- Rust engine: AVIF in a 1920x1080 frame, at most 80 KB, peak RAM at or below 100 MB.
 - Auto device tiers from RAM and a speed governor.
 - Sync packs, signed confirmation, `photopress-cli`, the `photopress-napi` addon and the Node.js ingest server.
-- iOS is not built yet.
 
 ## Features and platform support
 
 | platform | status | details |
 |---|---|---|
 | Android | Ready | minSdk 24, compileSdk 36, ABIs arm64-v8a, armeabi-v7a, x86_64 (emulator only) |
-| iOS | Planned | deployment target 13.0; build gated on a Mac with Xcode; needs an iOS RAM adapter |
+| iOS | Planned | deployment target 13.0 |
 
-Input is JPEG only. HEIC or PNG gives `corruptImage`. Source size is never a reason to reject a photo.
+Input formats: JPEG, PNG, WebP, GIF, BMP, and TIFF decoded by the Rust engine; HEIC/HEIF and RAW on Android 9 (API 28) and above, AVIF on Android 12 (API 31) and above, via the Android platform decoder. Unsupported formats and OS versions give `unsupportedFormat`. Source size is never a reason to reject a photo.
 
 ## Requirements on the build machine
 
-The package compiles the Rust engine when your app builds (through cargokit). Your CI and your developers need:
+Release builds download signed prebuilt libraries (arm64-v8a, armeabi-v7a, x86_64) from the GitHub mirror when available, verified against the embedded public key. If the prebuilt library is unavailable, the build falls back to compiling the Rust engine from source (then `rustup`, `cmake`, `nasm`, and the NDK are required). With `rustup` on the machine the build always compiles from source unless `cargokit_options.yaml` in the app root sets `use_precompiled_binaries: true`.
+
+For source builds, your CI and your developers need:
 
 | tool | version | note |
 |---|---|---|
@@ -153,7 +160,7 @@ engine.dispose();  // later calls throw EngineFailure (step "disposed")
 
 Rules:
 - One photo at a time per engine. A second call waits for the first.
-- JPEG input only.
+- Supported input: JPEG, PNG, WebP, GIF, BMP, TIFF (Rust engine); HEIC/HEIF and RAW on Android 9+, AVIF on Android 12+ (platform decoder). Call `PhotoPressEngine.supportedFormats()` to query at runtime.
 - The tier is detected once, at `create()`.
 - The engine makes no network calls.
 
@@ -165,7 +172,7 @@ Rules:
 |---|---|
 | `static Future<PhotoPressEngine> create()` | detects the tier from RAM, loads the native library |
 | `DeviceTier tier` | tier the engine runs at |
-| `Future<CompressedPhoto> compressPhoto(String path, {PhotoFormat format = PhotoFormat.avif})` | compresses the JPEG at `path` to AVIF or WebP; one photo at a time in the whole process; throws `PhotoPressException` |
+| `Future<CompressedPhoto> compressPhoto(String path, {PhotoFormat format = PhotoFormat.avif})` | compresses the photo at `path` (JPEG, PNG, WebP, GIF, BMP, TIFF, or a platform-decoded format) to AVIF or WebP; one photo at a time in the whole process; throws `PhotoPressException` |
 | `void dispose()` | frees the native engine |
 | `createForTier(DeviceTier)` | forces a tier; `@visibleForTesting`, tests and measurement only |
 
@@ -187,13 +194,14 @@ Rules:
 
 `DeviceTier`: `low` (RAM at or below 2 GB, and unknown), `mid` (at or below 4 GB), `high` (above 4 GB). Tiers change quality, not the size limit. Encoder speeds are 9, 8 and 7.
 
-`PhotoPressException` has `code` (`PhotoPressErrorCode`), `number` (engine code 1..12, 0 for `ioError` and `invalidArgument`), `step` (pipeline step name) and `message`. The one subclass is `EngineFailure`.
+`PhotoPressException` has `code` (`PhotoPressErrorCode`), `number` (engine code 1..13, 0 for `ioError` and `invalidArgument`), `step` (pipeline step name) and `message`. The one subclass is `EngineFailure`.
 
 Error codes:
 
 | code | raised by the Flutter package today |
 |---|---|
-| `corruptImage` | any bad or non-JPEG input |
+| `corruptImage` | bad or undecodable file (recognised format, but data corrupt or truncated) |
+| `unsupportedFormat` | unrecognised format, or a format not supported on this OS version (e.g. AVIF below Android 12) |
 | `encodeFailed` | encoder failure, including an internal panic (step `panic`) |
 | `ioError` | unreadable or missing file; failed native library load (step `load`) |
 | `invalidArgument` | empty path, a directory, or use after `dispose()` (step `disposed`) |
@@ -293,4 +301,4 @@ Input must be JPEG. HEIC and PNG are rejected with `corruptImage`. Convert on th
 
 ## License
 
-PhotoPress is released under the BSD 3-Clause license. See [LICENSE](https://github.com/NeoscoderGit/photopress/blob/v0.1.0/LICENSE) and [THIRD_PARTY_NOTICES.md](https://github.com/NeoscoderGit/photopress/blob/v0.1.0/THIRD_PARTY_NOTICES.md).
+PhotoPress is released under the BSD 3-Clause license. See [LICENSE](https://github.com/NeoscoderGit/photopress/blob/v0.2.0/LICENSE) and [THIRD_PARTY_NOTICES.md](https://github.com/NeoscoderGit/photopress/blob/v0.2.0/THIRD_PARTY_NOTICES.md).

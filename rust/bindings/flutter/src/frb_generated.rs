@@ -40,7 +40,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -610784794;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -280951575;
 
 // Section: executor
 
@@ -95,6 +95,67 @@ fn wire__crate__api__PhotoPressEngine_compress_photo_impl(
                     let output_ok = crate::api::PhotoPressEngine::compress_photo(
                         &*api_that_guard,
                         api_path,
+                        api_format,
+                    )?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__PhotoPressEngine_compress_pixels_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "PhotoPressEngine_compress_pixels",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<PhotoPressEngine>,
+            >>::sse_decode(&mut deserializer);
+            let api_rgba = <Vec<u8>>::sse_decode(&mut deserializer);
+            let api_width = <u32>::sse_decode(&mut deserializer);
+            let api_height = <u32>::sse_decode(&mut deserializer);
+            let api_stride = <u32>::sse_decode(&mut deserializer);
+            let api_format = <crate::api::PhotoFormatDto>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, crate::api::EngineFailure>((move || {
+                    let mut api_that_guard = None;
+                    let decode_indices_ =
+                        flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                            flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                &api_that, 0, false,
+                            ),
+                        ]);
+                    for i in decode_indices_ {
+                        match i {
+                            0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                            _ => unreachable!(),
+                        }
+                    }
+                    let api_that_guard = api_that_guard.unwrap();
+                    let output_ok = crate::api::PhotoPressEngine::compress_pixels(
+                        &*api_that_guard,
+                        api_rgba,
+                        api_width,
+                        api_height,
+                        api_stride,
                         api_format,
                     )?;
                     std::result::Result::Ok(output_ok)
@@ -212,6 +273,38 @@ fn wire__crate__api__PhotoPressEngine_tier_impl(
                     let api_that_guard = api_that_guard.unwrap();
                     let output_ok =
                         Ok::<_, ()>(crate::api::PhotoPressEngine::tier(&*api_that_guard))?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__supported_formats_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "supported_formats",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, ()>((move || {
+                    let output_ok = Ok::<_, ()>(crate::api::supported_formats())?;
                     std::result::Result::Ok(output_ok)
                 })())
             }
@@ -336,6 +429,7 @@ impl SseDecode for crate::api::ErrorCodeDto {
             11 => crate::api::ErrorCodeDto::Malformed,
             12 => crate::api::ErrorCodeDto::IoError,
             13 => crate::api::ErrorCodeDto::InvalidArgument,
+            14 => crate::api::ErrorCodeDto::UnsupportedFormat,
             _ => unreachable!("Invalid variant for ErrorCodeDto: {}", inner),
         };
     }
@@ -345,6 +439,37 @@ impl SseDecode for i32 {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         deserializer.cursor.read_i32::<NativeEndian>().unwrap()
+    }
+}
+
+impl SseDecode for crate::api::InputFormatDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::api::InputFormatDto::Jpeg,
+            1 => crate::api::InputFormatDto::Png,
+            2 => crate::api::InputFormatDto::Webp,
+            3 => crate::api::InputFormatDto::Gif,
+            4 => crate::api::InputFormatDto::Bmp,
+            5 => crate::api::InputFormatDto::Tiff,
+            6 => crate::api::InputFormatDto::Heic,
+            7 => crate::api::InputFormatDto::Avif,
+            8 => crate::api::InputFormatDto::Raw,
+            _ => unreachable!("Invalid variant for InputFormatDto: {}", inner),
+        };
+    }
+}
+
+impl SseDecode for Vec<crate::api::InputFormatDto> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::InputFormatDto>::sse_decode(deserializer));
+        }
+        return ans_;
     }
 }
 
@@ -438,14 +563,21 @@ fn pde_ffi_dispatcher_primary_impl(
             rust_vec_len,
             data_len,
         ),
-        2 => wire__crate__api__PhotoPressEngine_create_impl(port, ptr, rust_vec_len, data_len),
-        3 => wire__crate__api__PhotoPressEngine_create_for_tier_impl(
+        2 => wire__crate__api__PhotoPressEngine_compress_pixels_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        4 => wire__crate__api__PhotoPressEngine_tier_impl(port, ptr, rust_vec_len, data_len),
+        3 => wire__crate__api__PhotoPressEngine_create_impl(port, ptr, rust_vec_len, data_len),
+        4 => wire__crate__api__PhotoPressEngine_create_for_tier_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        5 => wire__crate__api__PhotoPressEngine_tier_impl(port, ptr, rust_vec_len, data_len),
+        6 => wire__crate__api__supported_formats_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -560,6 +692,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::ErrorCodeDto {
             Self::Malformed => 11.into_dart(),
             Self::IoError => 12.into_dart(),
             Self::InvalidArgument => 13.into_dart(),
+            Self::UnsupportedFormat => 14.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -567,6 +700,29 @@ impl flutter_rust_bridge::IntoDart for crate::api::ErrorCodeDto {
 impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::ErrorCodeDto {}
 impl flutter_rust_bridge::IntoIntoDart<crate::api::ErrorCodeDto> for crate::api::ErrorCodeDto {
     fn into_into_dart(self) -> crate::api::ErrorCodeDto {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::InputFormatDto {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::Jpeg => 0.into_dart(),
+            Self::Png => 1.into_dart(),
+            Self::Webp => 2.into_dart(),
+            Self::Gif => 3.into_dart(),
+            Self::Bmp => 4.into_dart(),
+            Self::Tiff => 5.into_dart(),
+            Self::Heic => 6.into_dart(),
+            Self::Avif => 7.into_dart(),
+            Self::Raw => 8.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::InputFormatDto {}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::InputFormatDto> for crate::api::InputFormatDto {
+    fn into_into_dart(self) -> crate::api::InputFormatDto {
         self
     }
 }
@@ -680,6 +836,7 @@ impl SseEncode for crate::api::ErrorCodeDto {
                 crate::api::ErrorCodeDto::Malformed => 11,
                 crate::api::ErrorCodeDto::IoError => 12,
                 crate::api::ErrorCodeDto::InvalidArgument => 13,
+                crate::api::ErrorCodeDto::UnsupportedFormat => 14,
                 _ => {
                     unimplemented!("");
                 }
@@ -693,6 +850,39 @@ impl SseEncode for i32 {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         serializer.cursor.write_i32::<NativeEndian>(self).unwrap();
+    }
+}
+
+impl SseEncode for crate::api::InputFormatDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::api::InputFormatDto::Jpeg => 0,
+                crate::api::InputFormatDto::Png => 1,
+                crate::api::InputFormatDto::Webp => 2,
+                crate::api::InputFormatDto::Gif => 3,
+                crate::api::InputFormatDto::Bmp => 4,
+                crate::api::InputFormatDto::Tiff => 5,
+                crate::api::InputFormatDto::Heic => 6,
+                crate::api::InputFormatDto::Avif => 7,
+                crate::api::InputFormatDto::Raw => 8,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
+    }
+}
+
+impl SseEncode for Vec<crate::api::InputFormatDto> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::InputFormatDto>::sse_encode(item, serializer);
+        }
     }
 }
 

@@ -1,4 +1,4 @@
-//! `CoreError`: pipeline error wrapping `DomainError`/`PortError` via `From` (D3).
+//! `CoreError`: pipeline error wrapping `DomainError`/`PortError` via `From`.
 
 use photopress_domain::{DomainError, ErrorCode, PortError};
 use std::fmt;
@@ -116,12 +116,14 @@ mod tests {
                 DomainError::OverSizeCap { field: "photos" },
                 DomainError::UnsupportedVersion { field: "head.v" },
                 DomainError::Malformed { step: "head" },
+                DomainError::UnsupportedFormat { step: "sniff" },
             ]
         };
         let port = || {
             vec![
                 PortError::DecodeFailed { step: "jpeg" },
                 PortError::EncodeFailed { step: "avif" },
+                PortError::UnsupportedFormat { step: "sniff" },
                 PortError::BadSignature { record_id: id() },
                 PortError::ChainBroken { record_id: id() },
                 PortError::ChunkChecksum { record_id: id() },
@@ -156,7 +158,7 @@ mod tests {
         for e in &all {
             texts.push(format!("{e} | {e:?}"));
         }
-        assert_eq!(all.len(), 15);
+        assert_eq!(all.len(), 17);
         for t in texts {
             let l = t.to_ascii_lowercase();
             // No GPS digits, key material markers, raw byte dumps or coordinates.

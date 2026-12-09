@@ -1,4 +1,4 @@
-//! Layer values returned by a layered encode (`add-layered-base-layers` D2). Plain data; the
+//! Layer values returned by a layered encode. Plain data; the
 //! digest and ordering rules live in the pack format and in `photopress-core`.
 
 use std::fmt;

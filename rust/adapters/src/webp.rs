@@ -1,4 +1,4 @@
-//! WebP `Encoder` adapter over the `webp` crate (libwebp, lossy, fallback codec D6).
+//! WebP `Encoder` adapter over the `webp` crate (libwebp, lossy, fallback codec).
 
 use photopress_core::ports::Encoder;
 use photopress_domain::{CompressSettings, PixelBuf, PortError};

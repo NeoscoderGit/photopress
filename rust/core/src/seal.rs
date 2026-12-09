@@ -1,4 +1,4 @@
-//! Sealing: rewrites a journal into a send-ordered sealed pack (PACK_FORMAT s4, design D1/D4).
+//! Sealing: rewrites a journal into a send-ordered sealed pack (PACK_FORMAT s4).
 //! Two passes over the journal (index first): pass 1 computes the chunk digests, pass 2 writes
 //! `preamble | chunk index | summary | base | refinement` to a temp file and fsyncs it. Before the
 //! rename it RE-READS the written temp file and re-hashes the index and every body chunk against

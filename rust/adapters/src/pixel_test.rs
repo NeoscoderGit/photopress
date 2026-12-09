@@ -1,4 +1,4 @@
-//! Pixel formats through the real adapters (D6): `Rgba8` / `Bgra8` buffers with
+//! Pixel formats through the real adapters: `Rgba8` / `Bgra8` buffers with
 //! row padding must give the same round-1 output as the equivalent packed `Rgb8`.
 
 use photopress_core::pipeline::{round1, MetaHint, Round1Input, Round1Output, Round1Ports};

@@ -4,8 +4,8 @@
 # On a tag vX.Y.Z push:
 #   1. precompile: cargokit `precompile-binaries` for 3 Android ABIs, signed (ed25519) with the secret
 #      CARGOKIT_PRIVATE_KEY, uploaded to the mirror's Releases (tag precompiled_<crate hash>).
-#   2. publish: pub.dev automated publishing (OIDC). DISABLED until the first manual publish (4.2) is
-#      done and automated publishing is enabled on pub.dev for this repo (tag pattern v{{version}}).
+#   2. publish: pub.dev automated publishing (OIDC), runs after precompile, gated by the `pub.dev`
+#      environment's required reviewer (configure in repo Settings → Environments).
 name: release
 
 on:
@@ -76,8 +76,8 @@ jobs:
             --android-min-sdk-version "$MIN_SDK" \
             --verbose
 
-  # Enabled 2026-12-08 (task 4.3): pub.dev automated publishing is on for NeoscoderGit/photopress,
-  # tag pattern v{{version}}. To pause it, add `if: ${{ false }}` here.
+  # pub.dev automated publishing is on for NeoscoderGit/photopress, tag pattern v{{version}}.
+  # To pause it, add `if: ${{ false }}` here.
   publish:
     needs: precompile
     runs-on: ubuntu-24.04

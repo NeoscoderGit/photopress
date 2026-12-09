@@ -84,7 +84,9 @@ impl std::error::Error for PackError {}
 impl From<DomainError> for PackError {
     fn from(e: DomainError) -> Self {
         let step = match e {
-            DomainError::CorruptImage { step } | DomainError::Malformed { step } => step,
+            DomainError::CorruptImage { step }
+            | DomainError::Malformed { step }
+            | DomainError::UnsupportedFormat { step } => step,
             DomainError::TooLarge { field }
             | DomainError::InvalidSettings { field }
             | DomainError::OverSizeCap { field }

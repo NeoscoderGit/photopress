@@ -1,4 +1,4 @@
-//! Streaming box downscale by an integer factor (D6): rows are pushed one at a
+//! Streaming box downscale by an integer factor: rows are pushed one at a
 //! time, so a source that is still huge after the largest DCT scale (1/8) never
 //! exists in memory at that size. The output (rounded box average) is later
 //! resampled to the final edge by the `Resizer` port.
@@ -6,7 +6,7 @@
 use photopress_domain::{OutputFrame, PixelBuf};
 
 /// What the decoder scales towards: a fixed long edge, or an output frame whose fitted long
-/// edge for the source size is the target (`raise-output-to-fhd` D1).
+/// edge for the source size is the target.
 #[derive(Debug, Clone, Copy)]
 pub enum ScaleTarget {
     Long(u32),

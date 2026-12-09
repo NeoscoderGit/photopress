@@ -6,7 +6,10 @@
     clippy::indexing_slicing
 )]
 
-use crate::api::{DeviceTierDto, ErrorCodeDto, PhotoFormatDto, PhotoPressEngine};
+use crate::api::{
+    supported_formats, DeviceTierDto, ErrorCodeDto, InputFormatDto, PhotoFormatDto,
+    PhotoPressEngine,
+};
 use crate::engine::{
     code_dto, code_name, failure_from_core, Engine, ALL_CODES, GLOBAL_FLIGHT, PROCESS_LOCK,
 };
@@ -314,9 +317,41 @@ fn poisoned_process_lock_is_recovered() {
 fn corrupt_image() {
     let dir = TempDir::new();
     let p = dir.path().join("bad.jpg");
-    std::fs::write(&p, b"definitely not a jpeg, just garbage bytes").unwrap();
+    // A JPEG signature followed by junk: recognised as JPEG, so the decoder reports corruption.
+    let mut bytes = vec![0xFF, 0xD8, 0xFF, 0xE0];
+    bytes.extend_from_slice(b"definitely not a jpeg, just garbage bytes");
+    std::fs::write(&p, bytes).unwrap();
     let f = engine()
         .compress_photo(p.to_string_lossy().into_owned(), PhotoFormatDto::Avif)
+        .unwrap_err();
+    assert_eq!(f.code, ErrorCodeDto::CorruptImage);
+    assert_eq!(f.number, 1);
+}
+
+#[test]
+fn unrecognised_and_platform_input_is_unsupported_format_13() {
+    let dir = TempDir::new();
+    let mut heic = vec![0, 0, 0, 0x18];
+    heic.extend_from_slice(b"ftypheic");
+    heic.resize(40, 0);
+    for (name, bytes) in [("a.heic", heic), ("b.bin", vec![0xAB; 64])] {
+        let p = write_jpeg(&dir, name, &bytes);
+        let f = engine()
+            .compress_photo(p, PhotoFormatDto::Avif)
+            .unwrap_err();
+        assert_eq!(f.number, 13, "{name}");
+        assert_eq!(f.code, ErrorCodeDto::UnsupportedFormat, "{name}");
+    }
+}
+
+#[test]
+fn corrupt_png_is_corrupt_image_not_unsupported() {
+    let dir = TempDir::new();
+    let mut png = vec![0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
+    png.resize(40, 0);
+    let p = write_jpeg(&dir, "a.png", &png);
+    let f = engine()
+        .compress_photo(p, PhotoFormatDto::Avif)
         .unwrap_err();
     assert_eq!(f.code, ErrorCodeDto::CorruptImage);
     assert_eq!(f.number, 1);
@@ -406,6 +441,7 @@ fn every_engine_code_maps_with_its_number() {
         ErrorCode::InvalidSettings,
         ErrorCode::UnsupportedVersion,
         ErrorCode::Malformed,
+        ErrorCode::UnsupportedFormat,
     ];
     for (i, c) in all.into_iter().enumerate() {
         assert_eq!(usize::from(c.as_u16()), i + 1);
@@ -613,4 +649,88 @@ fn two_engines_never_run_at_once_process_wide() {
     // The probe is process-wide, so tests running in parallel count too: all of them go through
     // `compress`, so the maximum over the whole run is 1 only if the process lock holds.
     assert_eq!(GLOBAL_FLIGHT.max.load(Ordering::SeqCst), 1);
+}
+
+#[test]
+fn unsupported_format_maps_to_its_own_dto() {
+    assert_eq!(
+        code_dto(ErrorCode::UnsupportedFormat),
+        ErrorCodeDto::UnsupportedFormat
+    );
+    let f = failure_from_core(&CoreError::Port {
+        source: PortError::UnsupportedFormat { step: "sniff" },
+        step: "decode",
+    });
+    assert_eq!((f.code, f.number), (ErrorCodeDto::UnsupportedFormat, 13));
+}
+
+#[test]
+fn supported_formats_lists_rust_formats_only() {
+    let f = supported_formats();
+    for want in [
+        InputFormatDto::Jpeg,
+        InputFormatDto::Png,
+        InputFormatDto::Gif,
+        InputFormatDto::Bmp,
+        InputFormatDto::Tiff,
+    ] {
+        assert!(f.contains(&want), "{want:?}");
+    }
+    assert_eq!(f.contains(&InputFormatDto::Webp), cfg!(feature = "webp"));
+    for never in [
+        InputFormatDto::Heic,
+        InputFormatDto::Avif,
+        InputFormatDto::Raw,
+    ] {
+        assert!(!f.contains(&never), "{never:?} is platform-only");
+    }
+}
+
+/// Opaque RGBA gradient with `pad` extra bytes per row.
+fn rgba(w: u32, h: u32, pad: u32) -> (Vec<u8>, u32) {
+    let stride = w * 4 + pad;
+    let mut v = Vec::new();
+    for y in 0..h {
+        for x in 0..stride {
+            v.push(u8::try_from((x + y * 3) % 251).unwrap());
+        }
+    }
+    (v, stride)
+}
+
+#[test]
+fn compress_pixels_meets_the_output_contract() {
+    for (fmt, pad) in [(PhotoFormatDto::Avif, 0), (PhotoFormatDto::Webp, 16)] {
+        let (px, stride) = rgba(640, 360, pad);
+        let r = engine().compress_pixels(px, 640, 360, stride, fmt).unwrap();
+        assert_eq!(r.format, fmt);
+        assert_eq!((r.width, r.height), (640, 360), "no upscale");
+        let total = r.image.len() + r.thumbnail.as_ref().map_or(0, Vec::len);
+        assert!(total <= 80_000, "{total}");
+        assert_eq!(&r.preview[..2], &[0xFF, 0xD8]);
+        match fmt {
+            PhotoFormatDto::Avif => assert_avif_ftyp(&r.image),
+            PhotoFormatDto::Webp => assert_webp_riff(&r.image),
+        }
+        assert_no_metadata("pixels", &r.image);
+    }
+}
+
+#[test]
+fn compress_pixels_bad_layout_is_invalid_argument() {
+    let (px, stride) = rgba(64, 64, 0);
+    let cases = [
+        (px.clone(), 64, 64, stride - 1),
+        (px[..px.len() - 1].to_vec(), 64, 64, stride),
+        (px.clone(), 0, 64, stride),
+        (px.clone(), 64, 0, stride),
+        (Vec::new(), 64, 64, stride),
+        (px, u32::MAX, u32::MAX, u32::MAX),
+    ];
+    for (i, (data, w, h, st)) in cases.into_iter().enumerate() {
+        let f = engine()
+            .compress_pixels(data, w, h, st, PhotoFormatDto::Avif)
+            .unwrap_err();
+        assert_eq!(f.code, ErrorCodeDto::InvalidArgument, "case {i}");
+    }
 }

@@ -64,7 +64,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => -610784794;
+  int get rustContentHash => -280951575;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -82,6 +82,15 @@ abstract class RustLibApi extends BaseApi {
     required PhotoFormatDto format,
   });
 
+  Future<CompressedPhotoDto> crateApiPhotoPressEngineCompressPixels({
+    required PhotoPressEngine that,
+    required List<int> rgba,
+    required int width,
+    required int height,
+    required int stride,
+    required PhotoFormatDto format,
+  });
+
   Future<PhotoPressEngine> crateApiPhotoPressEngineCreate();
 
   Future<PhotoPressEngine> crateApiPhotoPressEngineCreateForTier({
@@ -91,6 +100,8 @@ abstract class RustLibApi extends BaseApi {
   Future<DeviceTierDto> crateApiPhotoPressEngineTier({
     required PhotoPressEngine that,
   });
+
+  Future<List<InputFormatDto>> crateApiSupportedFormats();
 
   RustArcIncrementStrongCountFnType
   get rust_arc_increment_strong_count_PhotoPressEngine;
@@ -151,6 +162,52 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  Future<CompressedPhotoDto> crateApiPhotoPressEngineCompressPixels({
+    required PhotoPressEngine that,
+    required List<int> rgba,
+    required int width,
+    required int height,
+    required int stride,
+    required PhotoFormatDto format,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPhotoPressEngine(
+            that,
+            serializer,
+          );
+          sse_encode_list_prim_u_8_loose(rgba, serializer);
+          sse_encode_u_32(width, serializer);
+          sse_encode_u_32(height, serializer);
+          sse_encode_u_32(stride, serializer);
+          sse_encode_photo_format_dto(format, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 2,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_compressed_photo_dto,
+          decodeErrorData: sse_decode_engine_failure,
+        ),
+        constMeta: kCrateApiPhotoPressEngineCompressPixelsConstMeta,
+        argValues: [that, rgba, width, height, stride, format],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiPhotoPressEngineCompressPixelsConstMeta =>
+      const TaskConstMeta(
+        debugName: "PhotoPressEngine_compress_pixels",
+        argNames: ["that", "rgba", "width", "height", "stride", "format"],
+      );
+
+  @override
   Future<PhotoPressEngine> crateApiPhotoPressEngineCreate() {
     return handler.executeNormal(
       NormalTask(
@@ -159,7 +216,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 2,
+            funcId: 3,
             port: port_,
           );
         },
@@ -190,7 +247,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 3,
+            funcId: 4,
             port: port_,
           );
         },
@@ -227,7 +284,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 4,
+            funcId: 5,
             port: port_,
           );
         },
@@ -247,6 +304,33 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         debugName: "PhotoPressEngine_tier",
         argNames: ["that"],
       );
+
+  @override
+  Future<List<InputFormatDto>> crateApiSupportedFormats() {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 6,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_input_format_dto,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiSupportedFormatsConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiSupportedFormatsConstMeta =>
+      const TaskConstMeta(debugName: "supported_formats", argNames: []);
 
   RustArcIncrementStrongCountFnType
   get rust_arc_increment_strong_count_PhotoPressEngine => wire
@@ -344,6 +428,24 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   int dco_decode_i_32(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw as int;
+  }
+
+  @protected
+  InputFormatDto dco_decode_input_format_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return InputFormatDto.values[raw as int];
+  }
+
+  @protected
+  List<InputFormatDto> dco_decode_list_input_format_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_input_format_dto).toList();
+  }
+
+  @protected
+  List<int> dco_decode_list_prim_u_8_loose(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw as List<int>;
   }
 
   @protected
@@ -512,6 +614,34 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  InputFormatDto sse_decode_input_format_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return InputFormatDto.values[inner];
+  }
+
+  @protected
+  List<InputFormatDto> sse_decode_list_input_format_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <InputFormatDto>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_input_format_dto(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<int> sse_decode_list_prim_u_8_loose(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var len_ = sse_decode_i_32(deserializer);
+    return deserializer.buffer.getUint8List(len_);
+  }
+
+  @protected
   Uint8List sse_decode_list_prim_u_8_strict(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var len_ = sse_decode_i_32(deserializer);
@@ -670,6 +800,39 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_input_format_dto(
+    InputFormatDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
+  void sse_encode_list_input_format_dto(
+    List<InputFormatDto> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_input_format_dto(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_prim_u_8_loose(
+    List<int> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    serializer.buffer.putUint8List(
+      self is Uint8List ? self : Uint8List.fromList(self),
+    );
+  }
+
+  @protected
   void sse_encode_list_prim_u_8_strict(
     Uint8List self,
     SseSerializer serializer,
@@ -768,6 +931,24 @@ class PhotoPressEngineImpl extends RustOpaque implements PhotoPressEngine {
   }) => RustLib.instance.api.crateApiPhotoPressEngineCompressPhoto(
     that: this,
     path: path,
+    format: format,
+  );
+
+  /// Same pipeline and output contract as `compress_photo`, for pixels a platform decoder
+  /// produced: `rgba` is 8-bit R,G,B,A rows `stride` bytes apart, already upright and fitted
+  /// inside the frame (no upscale). Metadata is never carried. Shares the process-wide lock.
+  Future<CompressedPhotoDto> compressPixels({
+    required List<int> rgba,
+    required int width,
+    required int height,
+    required int stride,
+    required PhotoFormatDto format,
+  }) => RustLib.instance.api.crateApiPhotoPressEngineCompressPixels(
+    that: this,
+    rgba: rgba,
+    width: width,
+    height: height,
+    stride: stride,
     format: format,
   );
 

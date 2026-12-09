@@ -16,7 +16,7 @@ use photopress_domain::{
 pub mod testing;
 
 /// A seekable byte stream: what the decoder reads a source photo from, so a
-/// large file is never held whole in memory (D6). Blanket-implemented for every
+/// large file is never held whole in memory. Blanket-implemented for every
 /// `Read + Seek` type (`File`, `Cursor<&[u8]>`).
 pub trait ReadSeek: Read + Seek {}
 
@@ -42,9 +42,9 @@ pub trait Decoder {
         format: ImageFormat,
     ) -> Result<(PixelBuf, Orientation), PortError>;
 
-    /// Scale-aware, streaming decode for D2-D4/D6: reads `source` from the start,
+    /// Scale-aware, streaming decode: reads `source` from the start,
     /// decodes at a reduced scale whose long edge is `>= target_long_edge` when
-    /// the source is that large, and returns the parsed `CaptureExif` (D8).
+    /// the source is that large, and returns the parsed `CaptureExif`.
     /// A source is never rejected for its resolution or file size; memory is
     /// bounded independently of both, and data running out ends in
     /// `ErrorCode::CorruptImage`. Required (no default): a silent full decode
@@ -58,7 +58,7 @@ pub trait Decoder {
 
     /// Like `decode_reduced`, but the scale target is the long edge `frame.fit()` gives for
     /// the source size, so a bound short side never forces a larger decode than needed
-    /// (`raise-output-to-fhd` D1). Additive; the default asks for `frame.long_px` and does
+    /// Additive; the default asks for `frame.long_px` and does
     /// not know the source size.
     fn decode_for_frame(
         &self,
@@ -92,7 +92,7 @@ pub trait Resizer {
 pub trait Encoder {
     fn encode(&self, src: &PixelBuf, settings: &CompressSettings) -> Result<Vec<u8>, PortError>;
 
-    /// JPEG preview encode for the UI (D7). Additive; default reports failure so
+    /// JPEG preview encode for the UI. Additive; default reports failure so
     /// existing encoders keep compiling and real ones must override.
     fn encode_jpeg(&self, src: &PixelBuf, quality: u8) -> Result<Vec<u8>, PortError> {
         let _ = (src, quality);
@@ -102,7 +102,7 @@ pub trait Encoder {
     }
 }
 
-/// Encodes a photo into layers (`add-layered-base-layers` D3). A separate trait next to
+/// Encodes a photo into layers. A separate trait next to
 /// [`Encoder`]: existing `Encoder` signatures and fakes are untouched.
 ///
 /// The settings carry everything: `layering`, the top layer's `avif_level` (fixed-level encode;
@@ -127,7 +127,7 @@ pub trait LayeredEncoder {
     ) -> Result<Vec<u8>, PortError>;
 }
 
-/// Applies an EXIF orientation so the pixels are upright (D8).
+/// Applies an EXIF orientation so the pixels are upright.
 pub trait Orienter {
     fn orient(&self, src: &PixelBuf, orientation: Orientation) -> Result<PixelBuf, PortError>;
 }
@@ -170,7 +170,7 @@ pub trait TrustedVerifier {
 /// Verifies a server signature on a stored confirmation against the PINNED server keys (at most 2:
 /// current and next). The key lookup by `key_id` comes first: an unpinned `key_id` is
 /// `BadSignature`, as is any signature that is not exactly 64 bytes `r||s`. Additive port for
-/// `confirm::verify_confirmation` (add-node-server D1, D2).
+/// `confirm::verify_confirmation`.
 pub trait ConfirmVerifier {
     fn verify_confirmation(
         &self,

@@ -1,4 +1,4 @@
-//! `PackReader`: push parser and verifier of a sealed pack (PACK_FORMAT s4, s5; design D5).
+//! `PackReader`: push parser and verifier of a sealed pack (PACK_FORMAT s4, s5).
 //! Bytes are fed in any split; the reader checks the preamble, the chunk index, every chunk digest
 //! before using its bytes, then per record: version, limits, signature (key looked up first),
 //! chain, manifest, and finally each blob against the signed head. Nothing untrusted is allocated
@@ -56,7 +56,7 @@ impl std::fmt::Debug for VerifiedBlob {
 pub enum ReadEvent {
     Head(Box<VerifiedHead>),
     Blob(VerifiedBlob),
-    /// Layer 0 of a multi-layer photo verified against its signed digest (D6, `base-layers`).
+    /// Layer 0 of a multi-layer photo verified against its signed digest.
     /// Emitted right after that layer's `Blob` and before the record can complete. Provisional:
     /// a viewing copy only, never evidence, until `RecordComplete` for the same record. Single-layer
     /// photos get none (their layer 0 is the evidence itself). Carries the same verified
@@ -1835,7 +1835,7 @@ mod tests {
         assert!(read_all(&pack, &exact).1.is_none());
     }
 
-    // ----- resume (task 4.6) ---------------------------------------------------------------
+    // ----- resume ---------------------------------------------------------------
 
     fn st4k() -> PackSettings {
         PackSettings {
@@ -2142,7 +2142,7 @@ mod tests {
         assert!(r.finish().unwrap().complete, "reading itself is unaffected");
     }
 
-    // ----- limits and memory (task 4.7) ----------------------------------------------------
+    // ----- limits and memory ----------------------------------------------------
 
     /// About 5 MB: 4 records of 5 photos of 250 KB.
     fn five_mb_records(st: &PackSettings) -> Vec<(BuiltRecord, Vec<Vec<u8>>)> {

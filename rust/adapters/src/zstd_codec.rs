@@ -9,7 +9,7 @@ use photopress_core::ports::Compressor;
 use photopress_domain::{ErrorCode, PortError};
 use zstd::zstd_safe;
 
-/// Level for manifests (task 1.3 spike).
+/// Level for manifests (measured).
 pub const MANIFEST_LEVEL: i32 = 3;
 
 /// The zstd compressor.

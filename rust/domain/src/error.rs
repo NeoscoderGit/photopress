@@ -1,4 +1,4 @@
-//! Error codes and the domain/port error enums (D3, D8).
+//! Error codes and the domain/port error enums.
 //! Errors carry ids and step names, never bytes, keys or GPS (ERROR_HANDLING.md).
 
 use std::fmt;
@@ -19,6 +19,7 @@ pub enum ErrorCode {
     InvalidSettings = 10,
     UnsupportedVersion = 11,
     Malformed = 12,
+    UnsupportedFormat = 13,
 }
 
 impl ErrorCode {
@@ -44,6 +45,7 @@ impl ErrorCode {
             ErrorCode::InvalidSettings => "InvalidSettings",
             ErrorCode::UnsupportedVersion => "UnsupportedVersion",
             ErrorCode::Malformed => "Malformed",
+            ErrorCode::UnsupportedFormat => "UnsupportedFormat",
         }
     }
 }
@@ -75,6 +77,9 @@ pub enum DomainError {
     /// Structurally bad head, manifest or preamble (never a signature or checksum failure).
     #[error("malformed {step}")]
     Malformed { step: &'static str },
+    /// The input is not an image format this engine can decode (never a corrupt file).
+    #[error("unsupported format at step {step}")]
+    UnsupportedFormat { step: &'static str },
 }
 
 impl DomainError {
@@ -87,6 +92,7 @@ impl DomainError {
             DomainError::OverSizeCap { .. } => ErrorCode::OverSizeCap,
             DomainError::UnsupportedVersion { .. } => ErrorCode::UnsupportedVersion,
             DomainError::Malformed { .. } => ErrorCode::Malformed,
+            DomainError::UnsupportedFormat { .. } => ErrorCode::UnsupportedFormat,
         }
     }
 }
@@ -119,6 +125,10 @@ impl fmt::Debug for DomainError {
             DomainError::Malformed { step } => {
                 f.debug_struct("Malformed").field("step", step).finish()
             }
+            DomainError::UnsupportedFormat { step } => f
+                .debug_struct("UnsupportedFormat")
+                .field("step", step)
+                .finish(),
         }
     }
 }
@@ -128,6 +138,8 @@ impl fmt::Debug for DomainError {
 pub enum PortError {
     #[error("decode failed at step {step}")]
     DecodeFailed { step: &'static str },
+    #[error("unsupported format at step {step}")]
+    UnsupportedFormat { step: &'static str },
     #[error("encode failed at step {step}")]
     EncodeFailed { step: &'static str },
     #[error("signature invalid for record {record_id}")]
@@ -150,6 +162,7 @@ impl PortError {
     pub const fn code(&self) -> ErrorCode {
         match self {
             PortError::DecodeFailed { .. } => ErrorCode::CorruptImage,
+            PortError::UnsupportedFormat { .. } => ErrorCode::UnsupportedFormat,
             PortError::EncodeFailed { .. } => ErrorCode::EncodeFailed,
             PortError::BadSignature { .. } => ErrorCode::BadSignature,
             PortError::ChainBroken { .. } => ErrorCode::ChainBroken,
@@ -167,6 +180,10 @@ impl fmt::Debug for PortError {
             PortError::DecodeFailed { step } => {
                 f.debug_struct("DecodeFailed").field("step", step).finish()
             }
+            PortError::UnsupportedFormat { step } => f
+                .debug_struct("UnsupportedFormat")
+                .field("step", step)
+                .finish(),
             PortError::EncodeFailed { step } => {
                 f.debug_struct("EncodeFailed").field("step", step).finish()
             }
@@ -209,6 +226,7 @@ impl From<DomainError> for PortError {
             DomainError::OverSizeCap { field } => field,
             DomainError::UnsupportedVersion { field } => field,
             DomainError::Malformed { step } => step,
+            DomainError::UnsupportedFormat { step } => step,
         };
         PortError::Domain { code, step }
     }
@@ -233,6 +251,7 @@ mod tests {
             (ErrorCode::InvalidSettings, 10, "InvalidSettings"),
             (ErrorCode::UnsupportedVersion, 11, "UnsupportedVersion"),
             (ErrorCode::Malformed, 12, "Malformed"),
+            (ErrorCode::UnsupportedFormat, 13, "UnsupportedFormat"),
         ];
         for (code, num, name) in cases {
             assert_eq!(code.as_u16(), num);
@@ -266,6 +285,20 @@ mod tests {
     }
 
     #[test]
+    fn unsupported_format_maps_to_13_not_corrupt() {
+        assert_eq!(
+            DomainError::UnsupportedFormat { step: "sniff" }.code(),
+            ErrorCode::UnsupportedFormat
+        );
+        assert_eq!(
+            PortError::UnsupportedFormat { step: "sniff" }
+                .code()
+                .as_u16(),
+            13
+        );
+    }
+
+    #[test]
     fn domain_error_display_leaks_no_payload() {
         let e = DomainError::CorruptImage { step: "decode" };
         let msg = e.to_string();
@@ -287,6 +320,7 @@ mod tests {
         check(DomainError::OverSizeCap { field: "photos" });
         check(DomainError::UnsupportedVersion { field: "head.v" });
         check(DomainError::Malformed { step: "head" });
+        check(DomainError::UnsupportedFormat { step: "sniff" });
     }
 
     #[test]

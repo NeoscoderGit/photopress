@@ -229,7 +229,7 @@ impl photopress_core::ports::TrustedVerifier for TrustedKeys {
 }
 
 /// The server keys pinned on the phone for stored confirmations: 1 or 2 (current, next), so a
-/// later rotation needs no format change (add-node-server D2). Lookup by `key_id` comes first;
+/// later rotation needs no format change. Lookup by `key_id` comes first;
 /// an unpinned key, a wrong-size signature or a failed check is `BadSignature`.
 #[derive(Debug, Clone)]
 pub struct PinnedServerKeys {

@@ -1,4 +1,4 @@
-//! Record hash and chain rules (PACK_FORMAT s2.1, s5 step 5; design D3). Pure functions.
+//! Record hash and chain rules (PACK_FORMAT s2.1, s5 step 5). Pure functions.
 //! `record_hash = SHA-256(head_bytes)` over the bytes exactly as stored, never re-encoded.
 //! Each record carries the previous record's hash of the same device; the first carries 32 zeros.
 //! Errors name the record index and id only (never keys, digests or GPS).
@@ -48,7 +48,7 @@ impl fmt::Debug for ChainLink {
 pub enum ChainStart {
     /// `expect_prev` was given and matched.
     Verified,
-    /// `expect_prev` was `None`: the start of the chain is unverified (D3).
+    /// `expect_prev` was `None`: the start of the chain is unverified.
     Unverified,
 }
 

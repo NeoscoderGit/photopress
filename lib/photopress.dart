@@ -8,6 +8,7 @@ export 'src/types.dart'
         CompressedPhoto,
         DeviceTier,
         EngineFailure,
+        InputFormat,
         PhotoFormat,
         PhotoPressErrorCode,
         PhotoPressException;

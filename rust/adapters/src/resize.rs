@@ -1,4 +1,4 @@
-//! `Resizer` adapter over `fast_image_resize` (D4): Lanczos3, RGB8, never upscales.
+//! `Resizer` adapter over `fast_image_resize`: Lanczos3, RGB8, never upscales.
 
 use fast_image_resize::images::{Image, ImageRef};
 use fast_image_resize::{FilterType, PixelType, ResizeAlg, ResizeOptions, Resizer as FirEngine};

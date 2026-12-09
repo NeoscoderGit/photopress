@@ -1,11 +1,13 @@
 import 'dart:io';
 
+import 'package:file_selector/file_selector.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:photopress/photopress.dart';
 
 import 'config.dart';
 import 'cpu_affinity.dart';
+import 'file_compress.dart';
 import 'runner.dart';
 import 'stats.dart';
 
@@ -43,6 +45,8 @@ class _HomePageState extends State<HomePage> {
   String _status = 'Starting engine';
   int? _sourceBytes;
   int? _roundTripMs;
+  InputFormat? _detected;
+  bool _detectedKnown = false;
   CompressedPhoto? _photo;
   PhotoPressException? _error;
   Stats? _stats;
@@ -136,6 +140,15 @@ class _HomePageState extends State<HomePage> {
     await _compressOne(File(file.path));
   }
 
+  /// Any file, not only images: the format is sniffed and the engine's verdict shown.
+  Future<void> _pickFile() async {
+    final XFile? file = await openFile();
+    if (file == null) {
+      return;
+    }
+    await _compressOne(File(file.path));
+  }
+
   Future<void> _compressOne(File file) async {
     final PhotoPressEngine? engine = _engine;
     if (engine == null || _busy) {
@@ -144,34 +157,46 @@ class _HomePageState extends State<HomePage> {
     setState(() {
       _busy = true;
       _error = null;
+      _photo = null;
+      _stats = null;
+      _detected = null;
+      _detectedKnown = false;
+      _sourceBytes = null;
       _status = 'Compressing';
     });
-    final Stopwatch sw = Stopwatch()..start();
     try {
-      final int sourceBytes = await file.length();
-      final CompressedPhoto photo = await engine.compressPhoto(
-        file.path,
-        format: _format,
+      final FileOutcome out = await compressFile(
+        engine,
+        file,
+        _format,
+        onPhoto: _showPreview,
       );
-      await _showPreview(photo);
-      sw.stop();
       if (!mounted) {
         return;
       }
-      setState(() {
-        _sourceBytes = sourceBytes;
-        _roundTripMs = sw.elapsedMilliseconds;
-        _status = 'Done';
-      });
-    } on PhotoPressException catch (e) {
-      if (!mounted) {
+      if (out.ioError != null) {
+        setState(() => _status = 'Cannot read file: ${out.ioError}');
         return;
       }
       setState(() {
-        _error = e;
-        _photo = null;
-        _status = 'Failed';
+        _detected = out.detected;
+        _detectedKnown = true;
+        _sourceBytes = out.sourceBytes;
+        _roundTripMs = out.roundTripMs;
+        _error = out.error;
+        if (out.error != null) {
+          _photo = null;
+        }
+        _status = out.error == null ? 'Done' : 'Failed';
       });
+    } on FileSystemException catch (e) {
+      if (mounted) {
+        setState(() => _status = 'Cannot read file: ${e.message}');
+      }
+    } on Exception catch (e) {
+      if (mounted) {
+        setState(() => _status = 'Error: ${e.runtimeType}');
+      }
     } finally {
       if (mounted) {
         setState(() => _busy = false);
@@ -296,6 +321,11 @@ class _HomePageState extends State<HomePage> {
             spacing: 8,
             children: <Widget>[
               FilledButton(
+                key: const Key('pickFile'),
+                onPressed: ready ? _pickFile : null,
+                child: const Text('Pick file'),
+              ),
+              FilledButton(
                 onPressed: ready ? () => _pick(ImageSource.gallery) : null,
                 child: const Text('Gallery'),
               ),
@@ -327,6 +357,12 @@ class _HomePageState extends State<HomePage> {
                 ? null
                 : (Set<PhotoFormat> s) => setState(() => _format = s.first),
           ),
+          if (_detectedKnown)
+            Text(
+              'Detected: ${_detected?.name ?? 'not an image'}'
+              '${_roundTripMs == null ? '' : '   round trip $_roundTripMs ms'}',
+              key: const Key('detected'),
+            ),
           if (stats != null) _StatsView(stats: stats),
           if (error != null) _ErrorView(error: error),
           if (photo != null) ...<Widget>[

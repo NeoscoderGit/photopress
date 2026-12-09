@@ -1,4 +1,4 @@
-//! Stored confirmation bytes (add-node-server D1, D4): the server's signed list of the
+//! Stored confirmation bytes: the server's signed list of the
 //! `record_id`s it holds as stored for one device. Pure bytes: signing and verifying live in
 //! `photopress-core`.
 //!

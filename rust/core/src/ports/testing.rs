@@ -353,7 +353,7 @@ impl Decoder for PassthroughDecoder {
     }
 }
 
-/// Deterministic, configurable decoder for D2/D8: `decode` behaves like
+/// Deterministic, configurable decoder: `decode` behaves like
 /// [`PassthroughDecoder`]; `decode_reduced` returns the configured `CaptureExif`
 /// and never rejects for size, ignoring `target_long_edge` (no real resize
 /// happens here; that's the `Resizer` port's job).

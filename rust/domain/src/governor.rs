@@ -1,4 +1,4 @@
-//! Device tier and speed governor (`fast-round-one` D9-D10). Pure and deterministic: no clock,
+//! Device tier and speed governor. Pure and deterministic: no clock,
 //! no IO; the host feeds in the measured engine time of each photo.
 
 use crate::error::DomainError;

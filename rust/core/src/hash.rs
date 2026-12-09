@@ -1,4 +1,4 @@
-//! SHA-256 of the final output bytes (D9). Pure Rust (`sha2`), no C code, so it
+//! SHA-256 of the final output bytes. Pure Rust (`sha2`), no C code, so it
 //! lives in core: one real implementation, no port to fake in release use.
 
 use photopress_domain::Sha256Digest;

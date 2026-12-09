@@ -11,7 +11,7 @@ pub enum DeviceTierDto {
     High,
 }
 
-/// Stable error code: the 12 engine codes (numbers 1..=12) plus two binding-level codes (number 0).
+/// Stable error code: the 13 engine codes (numbers 1..=13) plus two binding-level codes (number 0).
 /// Names match `crate/bindings/napi/index.d.ts`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ErrorCodeDto {
@@ -29,6 +29,8 @@ pub enum ErrorCodeDto {
     Malformed,
     IoError,
     InvalidArgument,
+    /// Engine code 13: the file is not a format this device can read.
+    UnsupportedFormat,
 }
 
 /// A failed call. `step` and `message` carry step names and error kinds only, never photo bytes,
@@ -46,6 +48,25 @@ pub struct EngineFailure {
 pub enum PhotoFormatDto {
     Avif,
     Webp,
+}
+
+/// Still-image input formats. `Heic`, `Avif` and `Raw` are never decoded by Rust (platform route).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum InputFormatDto {
+    Jpeg,
+    Png,
+    Webp,
+    Gif,
+    Bmp,
+    Tiff,
+    Heic,
+    Avif,
+    Raw,
+}
+
+/// Input formats this Rust build decodes (follows the compiled features: WebP needs `webp`).
+pub fn supported_formats() -> Vec<InputFormatDto> {
+    crate::engine::rust_formats()
 }
 
 /// One compressed photo.
@@ -96,5 +117,20 @@ impl PhotoPressEngine {
         format: PhotoFormatDto,
     ) -> Result<CompressedPhotoDto, EngineFailure> {
         self.inner.compress(&path, format)
+    }
+
+    /// Same pipeline and output contract as `compress_photo`, for pixels a platform decoder
+    /// produced: `rgba` is 8-bit R,G,B,A rows `stride` bytes apart, already upright and fitted
+    /// inside the frame (no upscale). Metadata is never carried. Shares the process-wide lock.
+    pub fn compress_pixels(
+        &self,
+        rgba: Vec<u8>,
+        width: u32,
+        height: u32,
+        stride: u32,
+        format: PhotoFormatDto,
+    ) -> Result<CompressedPhotoDto, EngineFailure> {
+        self.inner
+            .compress_pixels(rgba, width, height, stride, format)
     }
 }

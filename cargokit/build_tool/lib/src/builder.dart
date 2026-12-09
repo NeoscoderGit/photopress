@@ -217,6 +217,7 @@ class RustBuilder {
       minSdkVersion: minSdkVersion,
       targetTempDir: environment.targetTempDir,
       target: target,
+      manifestDir: environment.manifestDir,
     );
     if (!env.ndkIsInstalled() && environment.javaHome != null) {
       env.installNdk(javaHome: environment.javaHome!);

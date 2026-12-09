@@ -6,7 +6,11 @@
 import 'frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+
+/// Input formats this Rust build decodes (follows the compiled features: WebP needs `webp`).
+Future<List<InputFormatDto>> supportedFormats() =>
+    RustLib.instance.api.crateApiSupportedFormats();
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<PhotoPressEngine>>
 abstract class PhotoPressEngine implements RustOpaqueInterface {
@@ -14,6 +18,17 @@ abstract class PhotoPressEngine implements RustOpaqueInterface {
   /// first, also across engines in the same process.
   Future<CompressedPhotoDto> compressPhoto({
     required String path,
+    required PhotoFormatDto format,
+  });
+
+  /// Same pipeline and output contract as `compress_photo`, for pixels a platform decoder
+  /// produced: `rgba` is 8-bit R,G,B,A rows `stride` bytes apart, already upright and fitted
+  /// inside the frame (no upscale). Metadata is never carried. Shares the process-wide lock.
+  Future<CompressedPhotoDto> compressPixels({
+    required List<int> rgba,
+    required int width,
+    required int height,
+    required int stride,
     required PhotoFormatDto format,
   });
 
@@ -122,7 +137,7 @@ class EngineFailure implements FrbException {
           message == other.message;
 }
 
-/// Stable error code: the 12 engine codes (numbers 1..=12) plus two binding-level codes (number 0).
+/// Stable error code: the 13 engine codes (numbers 1..=13) plus two binding-level codes (number 0).
 /// Names match `crate/bindings/napi/index.d.ts`.
 enum ErrorCodeDto {
   corruptImage,
@@ -139,7 +154,13 @@ enum ErrorCodeDto {
   malformed,
   ioError,
   invalidArgument,
+
+  /// Engine code 13: the file is not a format this device can read.
+  unsupportedFormat,
 }
+
+/// Still-image input formats. `Heic`, `Avif` and `Raw` are never decoded by Rust (platform route).
+enum InputFormatDto { jpeg, png, webp, gif, bmp, tiff, heic, avif, raw }
 
 /// Output codec of `compress_photo`.
 enum PhotoFormatDto { avif, webp }

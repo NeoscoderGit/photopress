@@ -1,6 +1,7 @@
 import 'package:meta/meta.dart';
 
 import 'mapping.dart';
+import 'platform_decode.dart';
 import 'rust/api.dart' as gen;
 import 'rust/frb_generated.dart';
 import 'types.dart';
@@ -69,7 +70,20 @@ final class PhotoPressEngine {
     }
   }
 
-  /// Compresses the JPEG at [path] to [format] off the UI isolate.
+  /// Input formats this device can read: the Rust decoders (JPEG, PNG, WebP, GIF, BMP, TIFF)
+  /// plus, on Android, the platform decoder's (HEIC and RAW on API 28+, AVIF on API 31+; none
+  /// of them below 28). iOS lists the Rust formats only. Static: it needs no engine. Loads the
+  /// native library on first use.
+  static Future<List<InputFormat>> supportedFormats() async {
+    await _initBridge();
+    final List<gen.InputFormatDto> rust = await gen.supportedFormats();
+    return mergeFormats(rust.map(mapInputFormat), await platformFormats());
+  }
+
+  /// Compresses the photo at [path] to [format] off the UI isolate. Any format in
+  /// [supportedFormats] works (not only JPEG); a format this device cannot read fails with
+  /// [PhotoPressErrorCode.unsupportedFormat]. Rust decodes first; on Android a file it cannot
+  /// read (HEIC, AVIF, RAW) goes to the platform decoder, which shrinks it to the output frame.
   ///
   /// At most one photo is compressed per app process: a second call anywhere in the process
   /// (same engine, another engine, another isolate) waits for the first, then completes.
@@ -79,10 +93,25 @@ final class PhotoPressEngine {
     PhotoFormat format = PhotoFormat.avif,
   }) async {
     _checkAlive();
+    return compressWithPlatformFallback(
+      path: path,
+      viaRust: () =>
+          _guard(_inner.compressPhoto(path: path, format: formatToDto(format))),
+      viaPixels: (DecodedPixels p) => _guard(
+        _inner.compressPixels(
+          rgba: p.rgba,
+          width: p.width,
+          height: p.height,
+          stride: p.stride,
+          format: formatToDto(format),
+        ),
+      ),
+    );
+  }
+
+  Future<CompressedPhoto> _guard(Future<gen.CompressedPhotoDto> call) async {
     try {
-      return mapPhoto(
-        await _inner.compressPhoto(path: path, format: formatToDto(format)),
-      );
+      return mapPhoto(await call);
     } on gen.EngineFailure catch (e) {
       throw mapFailure(e);
     }

@@ -1,4 +1,4 @@
-//! Streaming JPEG decode over libjpeg (`mozjpeg-sys`, vendored, static) (D6).
+//! Streaming JPEG decode over libjpeg (`mozjpeg-sys`, vendored, static).
 //!
 //! Scanline decode with DCT scaling up to 1/8 plus a strip box reduction keeps
 //! memory independent of the source resolution: a 200 MP baseline file needs one

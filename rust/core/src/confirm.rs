@@ -1,4 +1,4 @@
-//! Confirmation before deletion (add-node-server D1-D4): a sealed pack is deletable only when the
+//! Confirmation before deletion: a sealed pack is deletable only when the
 //! server's SIGNED confirmation, verified against a pinned server key and the device id, lists
 //! EVERY record in it as stored (DATA_INTEGRITY: "the phone deletes only those"). The host gets
 //! a [`Deletable`] token only from a successful check and can remove the pack only through it.

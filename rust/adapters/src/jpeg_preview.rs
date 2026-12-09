@@ -1,4 +1,4 @@
-//! JPEG preview encoder (D7): pure Rust `jpeg-encoder`, RGB8 in, baseline JPEG out.
+//! JPEG preview encoder: pure Rust `jpeg-encoder`, RGB8 in, baseline JPEG out.
 
 use jpeg_encoder::{ColorType, Encoder as JpegInner};
 use photopress_domain::{PixelBuf, PortError};

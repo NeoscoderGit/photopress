@@ -1,4 +1,4 @@
-//! `ResumeState`: the serialisable head state of a `PackReader` at a chunk boundary (task 4.6).
+//! `ResumeState`: the serialisable head state of a `PackReader` at a chunk boundary.
 //! It holds exactly what PACK_FORMAT s4 says a resumed read needs: the preamble, the chunk index
 //! and the summary section bytes read so far, plus where the body parse stands (blobs done and
 //! the bytes of a half-read blob). On resume the summary is re-verified (signatures, chain,

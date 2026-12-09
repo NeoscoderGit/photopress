@@ -35,13 +35,13 @@ pub fn hex_id(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// How a photo's layers combine. v1 writers always use `Single`; unknown values are opaque (D8).
+/// How a photo's layers combine. v1 writers always use `Single`; unknown values are opaque.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Assembly {
     /// Value 0: one layer, equal to the evidence file.
     Single,
     /// Value [`Assembly::SPLIT`]: layer 0 is a standalone base, layer 1 holds the remainder of one
-    /// layered file (`add-layered-base-layers` D2). Reserved: the engine writes it only when a
+    /// layered file. Reserved: the engine writes it only when a
     /// layered encoder exists; `rebuild_full` reports it as unsupported until then.
     Split,
     /// Value [`Assembly::SEPARATE`]: layer 0 is an independent thumbnail, layer 1 is the complete

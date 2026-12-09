@@ -21,6 +21,7 @@ pub mod reader;
 pub mod resume;
 pub mod round2;
 pub mod seal;
+pub mod sniff;
 #[cfg(test)]
 pub(crate) mod testutil;
 

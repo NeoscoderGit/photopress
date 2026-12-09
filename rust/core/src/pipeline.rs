@@ -1,4 +1,4 @@
-//! Round 1 of `compress_photo` over the ports (D2, D7-D9): decode, orient, resize
+//! Round 1 of `compress_photo` over the ports: decode, orient, resize
 //! (never upscale), size-capped encode, hash, preview. One photo at a time.
 
 pub mod rebuild;
@@ -11,14 +11,15 @@ use crate::error::CoreError;
 use crate::hash::sha256;
 use crate::ports::{Decoder, Encoder, FramedDecode, LayeredEncoder, Orienter, ReadSeek, Resizer};
 use crate::rate::rate_control;
+use crate::sniff::sniff;
 use photopress_domain::{
     Assembly, CaptureExif, CaptureMeta, CompressSettings, GpsFix, GpsSource, ImageFormat,
     LayerMode, Orientation, PixelBuf, PortError, RateControl, Sha256Digest,
 };
-use std::io::Cursor;
+use std::io::{Cursor, Read, SeekFrom};
 
-/// Where round 1 gets its pixels (D2). `Encoded` and `Stream` go through the
-/// `Decoder` port (`Stream` reads a file without holding it whole, D6);
+/// Where round 1 gets its pixels. `Encoded` and `Stream` go through the
+/// `Decoder` port (`Stream` reads a file without holding it whole);
 /// `Reduced` is what the phone shim supplies and skips it.
 pub enum Round1Input<'a> {
     Encoded {
@@ -36,7 +37,7 @@ pub enum Round1Input<'a> {
     },
 }
 
-/// Host-provided metadata (authoritative, D8). A host fix needs both `gps_lat` and
+/// Host-provided metadata (authoritative). A host fix needs both `gps_lat` and
 /// `gps_lon`; otherwise the EXIF fix is used whole (never mixed field by field).
 #[derive(Clone, PartialEq)]
 pub struct MetaHint {
@@ -148,7 +149,7 @@ fn port(step: &'static str) -> impl Fn(PortError) -> CoreError {
     move |source| CoreError::Port { source, step }
 }
 
-/// Resizes only when the long edge exceeds `max_edge` (no upscale, D4). Consumes
+/// Resizes only when the long edge exceeds `max_edge` (no upscale). Consumes
 /// `src`, so the larger buffer is freed as soon as the smaller one exists.
 fn shrink(
     resizer: &dyn Resizer,
@@ -270,6 +271,36 @@ fn merge_meta(hint: &MetaHint, exif: &CaptureExif) -> CaptureMeta {
     }
 }
 
+/// Bytes read to identify the format.
+const SNIFF_LEN: usize = 32;
+/// Shortest head that rules out every signature (longest is the `ftyp` brand at 8..12).
+const SNIFF_CONCLUSIVE: usize = 12;
+
+/// The decode format by signature, not by what the caller passed. Formats without a Rust
+/// route (AVIF, HEIC, JXL) and unknown input are `UnsupportedFormat`. A head too short to be
+/// conclusive keeps the caller's format so the decoder's own error (or success) is unchanged.
+fn route_format(head: &[u8], given: ImageFormat) -> Result<ImageFormat, PortError> {
+    if head.len() < SNIFF_CONCLUSIVE {
+        return Ok(given);
+    }
+    sniff(head)?
+        .decodable()
+        .ok_or(PortError::UnsupportedFormat { step: "sniff" })
+}
+
+/// Reads up to `SNIFF_LEN` bytes from the start, then rewinds to the start.
+fn read_head(source: &mut dyn ReadSeek) -> Result<Vec<u8>, PortError> {
+    let io = || PortError::DecodeFailed { step: "read_head" };
+    source.seek(SeekFrom::Start(0)).map_err(|_| io())?;
+    let mut head = Vec::with_capacity(SNIFF_LEN);
+    source
+        .take(u64::try_from(SNIFF_LEN).unwrap_or(32))
+        .read_to_end(&mut head)
+        .map_err(|_| io())?;
+    source.seek(SeekFrom::Start(0)).map_err(|_| io())?;
+    Ok(head)
+}
+
 /// Round 1: decode (reduced, long edge at least the frame's), orient unless `Up`, fit into
 /// `settings.frame` (never upscaled), encode under the size cap, hash the final bytes, build the JPEG preview from the
 /// already-resized buffer. Output bytes carry no metadata.
@@ -290,14 +321,22 @@ pub fn round1(
         }));
     }
     let decoded = match input {
-        Round1Input::Encoded { bytes, format } => ports
-            .decoder
-            .decode_for_frame(&mut Cursor::new(bytes), format, &settings.frame)
-            .map_err(port("decode"))?,
-        Round1Input::Stream { source, format } => ports
-            .decoder
-            .decode_for_frame(source, format, &settings.frame)
-            .map_err(port("decode"))?,
+        Round1Input::Encoded { bytes, format } => {
+            let format = route_format(bytes.get(..SNIFF_LEN).unwrap_or(bytes), format)
+                .map_err(port("decode"))?;
+            ports
+                .decoder
+                .decode_for_frame(&mut Cursor::new(bytes), format, &settings.frame)
+                .map_err(port("decode"))?
+        }
+        Round1Input::Stream { source, format } => {
+            let head = read_head(source).map_err(port("decode"))?;
+            let format = route_format(&head, format).map_err(port("decode"))?;
+            ports
+                .decoder
+                .decode_for_frame(source, format, &settings.frame)
+                .map_err(port("decode"))?
+        }
         Round1Input::Reduced {
             pixels,
             orientation,
@@ -318,9 +357,9 @@ pub fn round1(
         .map_err(port("pixel_format"))?;
     // Shrink first (consumes the decoded buffer), then rotate the small one: the
     // fit is orientation-independent, so the result is the same and the rotated copy is
-    // never taken at decoded size (D2). With the source size known, the fit comes from it
+    // never taken at decoded size. With the source size known, the fit comes from it
     // (not from the reduced decode) and the resize lands on the exact fitted size, so the
-    // aspect stays within one pixel (D1); without it the fit uses the decoded size.
+    // aspect stays within one pixel; without it the fit uses the decoded size.
     let shrunk = match source_size {
         Some((sw, sh)) => {
             let (fit_w, fit_h) = settings.frame.fit(sw, sh);
@@ -454,6 +493,13 @@ mod tests {
         }
     }
 
+    /// `JPEG magic` then `n` copies of `fill`: survives the format sniff, length is `n + 3`.
+    fn jpeg_of(fill: u8, n: usize) -> Vec<u8> {
+        let mut v = vec![0xFF, 0xD8, 0xFF];
+        v.resize(n + 3, fill);
+        v
+    }
+
     fn run(
         bytes: &[u8],
         exif: CaptureExif,
@@ -517,7 +563,7 @@ mod tests {
         let dec = ConfigurableDecoder::new(e);
         round1(
             Round1Input::Encoded {
-                bytes: &vec![1u8; 2000],
+                bytes: &jpeg_of(1, 2000),
                 format: ImageFormat::Jpeg,
             },
             &hint(),
@@ -662,7 +708,7 @@ mod tests {
     #[test]
     fn preview_is_jpeg_at_preview_edge_and_not_hashed() -> Result<(), CoreError> {
         let rs = TruncResizer(RefCell::new(Vec::new()));
-        let big = vec![1u8; 2000];
+        let big = jpeg_of(1, 2000);
         let s = off();
         let out = run(&big, exif(), &hint(), &s, &rs)?;
         assert_eq!(*rs.0.borrow(), vec![1920, 320]);
@@ -953,9 +999,9 @@ mod tests {
     #[test]
     fn never_upscales() -> Result<(), CoreError> {
         let rs = TruncResizer(RefCell::new(Vec::new()));
-        let out = run(&[1u8; 100], exif(), &hint(), &off(), &rs)?;
+        let out = run(&jpeg_of(1, 100), exif(), &hint(), &off(), &rs)?;
         assert!(rs.0.borrow().is_empty());
-        assert_eq!(out.width, 100);
+        assert_eq!(out.width, 103);
         Ok(())
     }
 
@@ -994,14 +1040,14 @@ mod tests {
 
     #[test]
     fn big_source_is_never_rejected_for_size() {
-        let big = vec![9u8; 300_000];
+        let big = jpeg_of(9, 300_000);
         let out = run(&big, exif(), &hint(), &off(), &PassthroughResizer);
         assert!(out.is_ok());
     }
 
     #[test]
     fn stream_input_matches_encoded_input() {
-        let bytes = vec![5u8; 64];
+        let bytes = jpeg_of(5, 64);
         let dec = ConfigurableDecoder::new(exif());
         let ports = Round1Ports {
             decoder: &dec,
@@ -1037,7 +1083,7 @@ mod tests {
 
     #[test]
     fn debug_redacts_gps_and_bytes() {
-        let bytes = vec![201u8; 40];
+        let bytes = jpeg_of(201, 40);
         let mut h = hint();
         h.gps_lat = Some(51.512_345);
         h.gps_lon = Some(-0.127_891);
@@ -1075,8 +1121,8 @@ mod tests {
                 assert!(!dbg.contains(digits), "{digits} leaked in {dbg}");
             }
         }
-        assert!(format!("{enc:?}").contains("len: 40"));
-        assert!(format!("{capped:?}").contains("len: 40"));
+        assert!(format!("{enc:?}").contains("len: 43"));
+        assert!(format!("{capped:?}").contains("len: 43"));
         assert!(format!("{h:?}").contains("redacted"));
     }
 
@@ -1161,7 +1207,7 @@ mod tests {
 
     #[test]
     fn off_has_no_base_and_single_assembly() {
-        let out = run_layered(&[7u8; 100], &off(), None).unwrap();
+        let out = run_layered(&jpeg_of(7, 100), &off(), None).unwrap();
         assert_eq!((out.base.as_ref(), out.assembly), (None, Assembly::Single));
         assert_eq!(out.layers(), vec![out.encoded.as_slice()]);
     }
@@ -1171,8 +1217,8 @@ mod tests {
         let fake = FakeLayeredEncoder::new(30, |_| 0);
         let s = CompressSettings::default();
         assert_eq!(s.layering, LayerMode::SeparateBase);
-        let out = run_layered(&[7u8; 100], &s, Some(&fake)).unwrap();
-        let single = run_layered(&[7u8; 100], &off(), None).unwrap();
+        let out = run_layered(&jpeg_of(7, 100), &s, Some(&fake)).unwrap();
+        let single = run_layered(&jpeg_of(7, 100), &off(), None).unwrap();
         assert_eq!(out.assembly, Assembly::Separate);
         assert_eq!(out.base, Some(vec![0xBA; 30]));
         // The evidence file and its digest do not depend on the base layer.
@@ -1184,9 +1230,9 @@ mod tests {
 
     #[test]
     fn separate_base_without_a_port_uses_resizer_and_encoder() {
-        let out = run_layered(&[7u8; 100], &CompressSettings::default(), None).unwrap();
+        let out = run_layered(&jpeg_of(7, 100), &CompressSettings::default(), None).unwrap();
         // Passthrough fakes: the "thumbnail" is the (never upscaled) pixel bytes.
-        assert_eq!(out.base, Some(vec![7u8; 100]));
+        assert_eq!(out.base, Some(jpeg_of(7, 100)));
         assert_eq!(out.assembly, Assembly::Separate);
     }
 
@@ -1202,10 +1248,10 @@ mod tests {
             ..CompressSettings::default()
         };
         let fake = FakeLayeredEncoder::new(7_500, |_| 0);
-        let with = run_layered(&[7u8; 25_000], &s, Some(&fake)).unwrap();
+        let with = run_layered(&jpeg_of(7, 25_000), &s, Some(&fake)).unwrap();
         assert!(with.flags.contains(&SizeFlag::OverSizeCap));
         let alone = run_layered(
-            &[7u8; 25_000],
+            &jpeg_of(7, 25_000),
             &CompressSettings {
                 layering: LayerMode::Off,
                 ..s.clone()
@@ -1216,7 +1262,7 @@ mod tests {
         assert!(alone.flags.is_empty());
         // A thumbnail that leaves room keeps the total under the budget, never flagged.
         let small = FakeLayeredEncoder::new(3_750, |_| 0);
-        let ok = run_layered(&[7u8; 25_000], &s, Some(&small)).unwrap();
+        let ok = run_layered(&jpeg_of(7, 25_000), &s, Some(&small)).unwrap();
         assert!(ok.flags.is_empty());
         assert!(ok.encoded.len() + ok.base.as_ref().map_or(0, Vec::len) <= 30_000);
     }
@@ -1229,7 +1275,7 @@ mod tests {
             ..CompressSettings::default()
         };
         let fake = FakeLayeredEncoder::new(30, |_| 0);
-        let out = run_layered(&[7u8; 100], &s, Some(&fake)).unwrap();
+        let out = run_layered(&jpeg_of(7, 100), &s, Some(&fake)).unwrap();
         assert!(out.flags.contains(&SizeFlag::OverSizeCap));
     }
 
@@ -1247,9 +1293,9 @@ mod tests {
 
     #[test]
     fn debug_of_a_layered_output_shows_lengths_only() {
-        let out = run_layered(&[201u8; 40], &CompressSettings::default(), None).unwrap();
+        let out = run_layered(&jpeg_of(201, 40), &CompressSettings::default(), None).unwrap();
         let dbg = format!("{out:?}");
-        assert!(dbg.contains("base_len: Some(40)"), "{dbg}");
+        assert!(dbg.contains("base_len: Some(43)"), "{dbg}");
         assert!(!dbg.contains("201"), "{dbg}");
     }
 }

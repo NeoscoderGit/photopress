@@ -8,11 +8,16 @@ description = "Flutter binding (flutter_rust_bridge v2): round-1 compression for
 name = "photopress_flutter"
 crate-type = ["cdylib", "staticlib", "rlib"]
 
+[features]
+default = ["webp"]
+# WebP output and input (libwebp); `supported_formats` lists WebP only with it.
+webp = ["photopress-adapters/webp"]
+
 [dependencies]
 photopress-domain = { path = "../../domain" }
 photopress-core = { path = "../../core" }
 # Round 1 only: the AVIF and WebP encoders plus the always-on JPEG decoder, orienter, resizer and preview.
-photopress-adapters = { path = "../../adapters", default-features = false, features = ["avif", "webp"] }
+photopress-adapters = { path = "../../adapters", default-features = false, features = ["avif"] }
 # flutter_rust_bridge v2 (add-flutter-package 1.1). Exact pin; must match the codegen version.
 flutter_rust_bridge = "=2.13.0"
 

@@ -1,10 +1,10 @@
-//! `LayeredEncoder` for `AvifEncoder` (add-layered-base-layers 3.1): the chosen path is
-//! `SeparateBase` (spike 1.5): layer 0 is an independent downscaled AVIF thumbnail, layer 1 the
+//! `LayeredEncoder` for `AvifEncoder` the chosen path is
+//! `SeparateBase`: layer 0 is an independent downscaled AVIF thumbnail, layer 1 the
 //! complete single-layer file, byte-identical to what `Encoder::encode` returns, so the signed
 //! evidence file and `photo_sha256` are unchanged. Safe code only: it composes the existing
 //! resizer and encoder, no new FFI.
 //!
-//! `LayerMode::Layered` (`Assembly::Split`) is feasible (spike 1.2) but not shipped: it costs
+//! `LayerMode::Layered` (`Assembly::Split`) is feasible but not shipped: it costs
 //! about +10% total and a ~9.7 KB base against +7% and ~2 KB, and needs extra FFI plus header
 //! patching. It is reported as an encode failure, never silently replaced by another mode.
 

@@ -1,17 +1,17 @@
-//! `CompressSettings` / `PackSettings` shells with `Default` (D1, D8). Plain data, no env/globals.
+//! `CompressSettings` / `PackSettings` shells with `Default`. Plain data, no env/globals.
 
 use crate::error::DomainError;
 
-/// Output codec selection (D1).
+/// Output codec selection.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OutputCodec {
     /// AVIF via libavif + libaom (default).
     Avif,
-    /// WebP via libwebp (fallback, D6).
+    /// WebP via libwebp (fallback).
     Webp,
 }
 
-/// Output frame: the box a photo is fitted into (`raise-output-to-fhd` D1). The frame turns to
+/// Output frame: the box a photo is fitted into. The frame turns to
 /// match the photo, so `long_px` bounds the photo's long side and `short_px` its short side.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct OutputFrame {
@@ -81,7 +81,7 @@ impl Default for OutputFrame {
 }
 
 /// Parameters of the byte-target policy (integer only; permille keeps results
-/// device independent). Defaults pin design D1.
+/// device independent). Defaults pin.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TargetBytes {
     /// Byte budget of one photo.
@@ -90,7 +90,7 @@ pub struct TargetBytes {
     /// first full-size encode aims at the whole budget.
     pub safety_permille: u32,
     /// Prediction calibration as permille of the pixel-area ratio: predicted full-size bytes are
-    /// `probe bytes * (full pixels / probe pixels) * calib_permille / 1000` (`fast-round-one` D3).
+    /// `probe bytes * (full pixels / probe pixels) * calib_permille / 1000`.
     pub calib_permille: u32,
     /// Low probe quality level.
     pub probe_lo: u8,
@@ -99,7 +99,7 @@ pub struct TargetBytes {
     /// libaom speed of the discarded probe encodes.
     pub probe_speed: u8,
     /// The probes encode a `probe_grid` x `probe_grid` mosaic of full-resolution tiles cut from
-    /// the fitted image (`fast-round-one` D3); the image itself when the mosaic would be more
+    /// the fitted image; the image itself when the mosaic would be more
     /// than half of it.
     pub probe_grid: u8,
     /// Width of one probe tile in pixels; its height is three quarters of it.
@@ -212,7 +212,7 @@ impl Default for TargetBytes {
     }
 }
 
-/// How the encoder level is chosen (design D1).
+/// How the encoder level is chosen.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RateControl {
     /// Byte-target policy: two probes, one final encode, corrections only if over budget.
@@ -234,40 +234,40 @@ pub enum LayerMode {
     /// One layer: the single-layer output of `photo-compression`.
     Off,
     /// One layered file split into a standalone base plus remainder (`Assembly::Split`).
-    /// Measured +9.8% total and a ~9.7 KB base, so it is not the default (design D1, spike 1.5).
+    /// Measured +9.8% total and a ~9.7 KB base, so it is not the default.
     Layered,
     /// Layer 0 is an independent thumbnail, layer 1 the complete file (`Assembly::Separate`).
     SeparateBase,
 }
 
-/// Compression knobs passed in by the caller; never read from env or globals (D1).
+/// Compression knobs passed in by the caller; never read from env or globals.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CompressSettings {
-    /// Frame the output is fitted into; never upscaled (`raise-output-to-fhd` D1).
+    /// Frame the output is fitted into; never upscaled.
     pub frame: OutputFrame,
-    /// Codec to use for the main encode (D1).
+    /// Codec to use for the main encode.
     pub codec: OutputCodec,
     /// Rate control; `FixedLevel` uses `avif_level`, `size_cap_bytes`, `floor_level`, `level_step`.
     pub rate_control: RateControl,
-    /// AVIF quality level (lower = higher quality, more bytes) passed to `level_to_quality` (D5).
+    /// AVIF quality level (lower = higher quality, more bytes) passed to `level_to_quality`.
     pub avif_level: u8,
-    /// libaom speed preset 0-10; 9 meets the phone time budget (`fast-round-one` D2).
+    /// libaom speed preset 0-10; 9 meets the phone time budget.
     pub avif_speed: u8,
-    /// Encode thread count (D1).
+    /// Encode thread count.
     pub threads: u8,
-    /// Maximum output bytes; re-encode loop steps down until this fits or floor is reached (D6).
+    /// Maximum output bytes; re-encode loop steps down until this fits or floor is reached.
     pub size_cap_bytes: u32,
-    /// Minimum AVIF level; last encode at or above floor is kept even if over cap (D6).
+    /// Minimum AVIF level; last encode at or above floor is kept even if over cap.
     pub floor_level: u8,
-    /// Level step for the size-cap retry loop (D6).
+    /// Level step for the size-cap retry loop.
     pub level_step: u8,
-    /// Encode chroma-less (4:0:0) for documents if the codec supports it (D3-footnote).
+    /// Encode chroma-less (4:0:0) for documents if the codec supports it.
     pub document_grayscale: bool,
-    /// Long edge of the JPEG preview in pixels (D7).
+    /// Long edge of the JPEG preview in pixels.
     pub preview_long_edge_px: u32,
-    /// JPEG quality for the preview (D7).
+    /// JPEG quality for the preview.
     pub preview_quality: u8,
-    /// Layer split; `SeparateBase` by default (spike 1.5).
+    /// Layer split; `SeparateBase` by default.
     pub layering: LayerMode,
     /// AVIF quality of the base layer: the thumbnail under `SeparateBase` (38 keeps every
     /// sample under 4,000 B at 192 px), the base layer under `Layered`.
@@ -305,7 +305,7 @@ impl CompressSettings {
     pub const MAX_BASE_LEVEL: u8 = 100;
 
     /// Range-checks the caller-supplied knobs: `threads` in `1..=MAX_THREADS` and the
-    /// `frame` within its bounds (D4). Called at engine entry; the error blames the settings,
+    /// `frame` within its bounds. Called at engine entry; the error blames the settings,
     /// never the photo. `threads` is the single source for the AVIF encoder's
     /// `maxThreads` (YUV conversion and encode), so it is enforced, not ignored.
     pub fn validate(&self) -> Result<(), DomainError> {
@@ -453,7 +453,7 @@ mod tests {
     use super::*;
     use crate::error::ErrorCode;
 
-    /// Pins the primary operating-point defaults from design D1 (1920x1080 frame/35/9/4/60000/25).
+    /// Pins the primary operating-point defaults (1920x1080 frame/35/9/4/60000/25).
     #[test]
     fn compress_settings_default_pins_d1_primary() {
         let s = CompressSettings::default();
@@ -471,7 +471,7 @@ mod tests {
         assert_eq!(s.floor_level, 25);
     }
 
-    /// Pins the remaining defaults from design D1.
+    /// Pins the remaining defaults.
     #[test]
     fn compress_settings_default_pins_d1_remaining() {
         let s = CompressSettings::default();
@@ -482,7 +482,7 @@ mod tests {
         assert_eq!(s.preview_quality, 70);
     }
 
-    /// Pins the layering defaults (spike 1.5: separate 192 px thumbnail at level 38).
+    /// Pins the layering defaults (separate 192 px thumbnail at level 38).
     #[test]
     fn compress_settings_default_pins_layering() {
         let s = CompressSettings::default();

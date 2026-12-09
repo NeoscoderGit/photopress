@@ -3,6 +3,10 @@ import 'dart:typed_data';
 /// Device class the engine picked once at creation from total RAM (unknown is `low`).
 enum DeviceTier { low, mid, high }
 
+/// Still-image input formats. Which of them this device reads:
+/// `PhotoPressEngine.supportedFormats`.
+enum InputFormat { jpeg, png, webp, gif, bmp, tiff, heic, avif, raw }
+
 /// Output image format of [CompressedPhoto.image]. AVIF is the default.
 enum PhotoFormat { avif, webp }
 
@@ -63,6 +67,10 @@ enum PhotoPressErrorCode {
   malformed,
   ioError,
   invalidArgument,
+
+  /// Engine code 13: the file is not a format this device can read (see
+  /// `PhotoPressEngine.supportedFormats`).
+  unsupportedFormat,
 }
 
 /// A failed engine call.
@@ -76,7 +84,7 @@ sealed class PhotoPressException implements Exception {
 
   final PhotoPressErrorCode code;
 
-  /// Engine code number (1..12), 0 for the binding-level codes.
+  /// Engine code number (1..13), 0 for the binding-level codes.
   final int number;
 
   /// Pipeline step name only.

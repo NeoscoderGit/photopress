@@ -1,4 +1,4 @@
-//! `Decoder` adapter (D2, D3, D6, D8): streaming input, smallest DCT scale whose
+//! `Decoder` adapter: streaming input, smallest DCT scale whose
 //! long edge >= target, EXIF parse. A source is never rejected for resolution or
 //! file size; memory is bounded by the decode path:
 //!

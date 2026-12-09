@@ -1,4 +1,4 @@
-//! Bounded, hand-written EXIF reader (D8): orientation, capture time, GPS, make/model.
+//! Bounded, hand-written EXIF reader: orientation, capture time, GPS, make/model.
 //!
 //! Hostile input: every read is a checked `get`, IFDs are capped at `MAX_ENTRIES`,
 //! strings at `MAX_STR`, JPEG segments at `MAX_SEGMENTS`. Anything malformed yields

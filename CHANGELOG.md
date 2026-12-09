@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.0
+
+### Added
+- Rust engine: native image input. JPEG, PNG, WebP, GIF, BMP, and TIFF are decoded by the engine with bounded peak RAM (JPEG 14 MB, WebP 16 MB, PNG 37 MB, GIF/BMP 36 MB, TIFF 38 MB on a 50 MP source). HEIC/HEIF, AVIF, and RAW are decoded by the Android platform (`ImageDecoder` with `setTargetSize` and software allocator): HEIC and RAW on Android 9 (API 28) and above, AVIF on Android 12 (API 31) and above. A format unsupported on the running OS returns `unsupportedFormat`.
+- Flutter package: `PhotoPressErrorCode.unsupportedFormat` (engine code 13) for input formats that are unrecognised or unsupported on the running OS version. `PhotoPressEngine.supportedFormats()` returns the list of formats the current build and OS can decode.
+
+### Fixed
+- Flutter plugin: source builds for armeabi-v7a from pub.dev failed because the armv7 libaom toolchain setting lived in a dot-folder that pub.dev leaves out; prebuilt libraries were not affected.
+
 ## 0.1.0
 
 ### Changed

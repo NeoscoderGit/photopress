@@ -20,7 +20,7 @@ unsafe_code = "deny"
 
 [features]
 avif = ["dep:libavif-sys"]
-webp = ["dep:webp"]
+webp = ["dep:webp", "dep:libwebp-sys"]
 zstd = ["dep:zstd"]
 p256 = ["dep:p256", "dep:ecdsa"]
 fs = []
@@ -29,15 +29,26 @@ fs = []
 photopress-domain = { path = "../domain" }
 photopress-core = { path = "../core" }
 # C JPEG decoder (libjpeg-turbo API, vendored and built statically): scanline decode
-# with DCT scaling for bounded-memory big sources (D6). Exact pin; build needs a C
+# with DCT scaling for bounded-memory big sources. Exact pin; build needs a C
 # compiler (and nasm on x86 for SIMD). Used in `jpeg_turbo.rs` only.
 mozjpeg-sys = { version = "=2.2.3", default-features = false, features = ["unwinding", "nasm_simd"] }
 fast_image_resize = { version = "=6.2.0" }
 jpeg-encoder = { version = "=0.7.1", default-features = false }
 libavif-sys = { version = "=0.18.0", default-features = false, features = ["codec-aom"], optional = true }
 webp = { version = "=0.3.1", default-features = false, optional = true }
-# Manifest compression (task 3.2): C zstd, adapter only, feature `zstd`. Exact pin.
+# Advanced libwebp decode API (scaling, incremental): direct C binding, part of the `webp`
+# feature. Licence: BSD-3-Clause (libwebp/libwebp-sys). Exact pin.
+libwebp-sys = { version = "=0.9.6", optional = true }
+# PNG decode (row streaming, box downscale, Adam7): pure Rust. Licence: MIT OR Apache-2.0.
+# Default features off: inflate is built in (no optional codec feature needed).
+png = { version = "=0.18.1", default-features = false }
+# GIF decode (first frame, palette): pure Rust. Licence: MIT OR Apache-2.0.
+gif = { version = "=0.13.3", default-features = false, features = ["std"] }
+# TIFF decode (strip/tile streaming): pure Rust. Licence: MIT.
+# Default features off; `deflate` and `lzw` keep the common TIFF compressions.
+tiff = { version = "=0.11.3", default-features = false, features = ["deflate", "lzw"] }
+# Manifest compression: C zstd, adapter only, feature `zstd`. Exact pin.
 zstd = { version = "=0.13.3", default-features = false, optional = true }
-# Software P-256 signer/verifier (task 3.3): pure Rust, feature `p256`. Exact pins; same `sha2` 0.10 line as core.
+# Software P-256 signer/verifier: pure Rust, feature `p256`. Exact pins; same `sha2` 0.10 line as core.
 p256 = { version = "=0.13.2", default-features = false, features = ["ecdsa", "std"], optional = true }
 ecdsa = { version = "=0.16.9", default-features = false, features = ["der", "signing", "verifying", "std"], optional = true }

@@ -41,7 +41,29 @@ PhotoPressErrorCode mapErrorCode(gen.ErrorCodeDto code) => switch (code) {
   gen.ErrorCodeDto.malformed => PhotoPressErrorCode.malformed,
   gen.ErrorCodeDto.ioError => PhotoPressErrorCode.ioError,
   gen.ErrorCodeDto.invalidArgument => PhotoPressErrorCode.invalidArgument,
+  gen.ErrorCodeDto.unsupportedFormat => PhotoPressErrorCode.unsupportedFormat,
 };
+
+InputFormat mapInputFormat(gen.InputFormatDto f) => switch (f) {
+  gen.InputFormatDto.jpeg => InputFormat.jpeg,
+  gen.InputFormatDto.png => InputFormat.png,
+  gen.InputFormatDto.webp => InputFormat.webp,
+  gen.InputFormatDto.gif => InputFormat.gif,
+  gen.InputFormatDto.bmp => InputFormat.bmp,
+  gen.InputFormatDto.tiff => InputFormat.tiff,
+  gen.InputFormatDto.heic => InputFormat.heic,
+  gen.InputFormatDto.avif => InputFormat.avif,
+  gen.InputFormatDto.raw => InputFormat.raw,
+};
+
+/// Rust list plus platform list, deduplicated, in [InputFormat] order.
+List<InputFormat> mergeFormats(
+  Iterable<InputFormat> rust,
+  Iterable<InputFormat> platform,
+) {
+  final Set<InputFormat> all = <InputFormat>{...rust, ...platform};
+  return InputFormat.values.where(all.contains).toList(growable: false);
+}
 
 PhotoPressException mapFailure(gen.EngineFailure failure) => EngineFailure(
   code: mapErrorCode(failure.code),

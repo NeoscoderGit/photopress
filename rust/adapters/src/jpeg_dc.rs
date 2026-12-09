@@ -1,4 +1,4 @@
-//! DC-only progressive JPEG decode at 1/8 scale (D6), pure safe Rust.
+//! DC-only progressive JPEG decode at 1/8 scale, pure safe Rust.
 //!
 //! A progressive JPEG forces libjpeg (and every other decoder) to keep all
 //! coefficients (~3 bytes per pixel) before the first output row, which breaks

@@ -1,4 +1,4 @@
-//! Rate control over a fake-able `Encoder`: the byte-target policy (design D2) and the
+//! Rate control over a fake-able `Encoder`: the byte-target policy and the
 //! `FixedLevel` ladder behind one entry point. Never fails a photo for its size.
 
 use std::borrow::Cow;
@@ -178,7 +178,7 @@ fn clamp_level(q: i64, lo: u8, hi: u8) -> u8 {
     u8::try_from(q.clamp(i64::from(lo), i64::from(hi))).unwrap_or(hi)
 }
 
-/// Byte-target policy (design D2, `fast-round-one` D3-D4). Per resolution edge (the input first,
+/// Byte-target policy. Per resolution edge (the input first,
 /// then the smaller ladder edges, only while the quality would fall below `min_quality`):
 /// two discarded probe encodes of a small mosaic of the image predict the full-size bytes and
 /// so the quality, one final encode at the prediction

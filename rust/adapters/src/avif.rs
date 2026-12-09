@@ -21,7 +21,6 @@ fn fail(step: &'static str) -> PortError {
 
 /// Maps the engine level to libavif's 0-100 `quality` (100 = lossless).
 /// Identity clamped to 0..=100: imagecodecs passes `level` straight through
-/// (design.md, "Level mapping notes"); the D5 parity remap may adjust it later.
 pub const fn level_to_quality(level: u8) -> u8 {
     if level > 100 {
         100
@@ -93,7 +92,7 @@ fn check(result: ffi::avifResult, step: &'static str) -> Result<(), PortError> {
     }
 }
 
-/// libaom `sharpness` codec option (design D4: +1.7 to +2.5 SSIM2 at equal bytes,
+/// libaom `sharpness` codec option (+1.7 to +2.5 SSIM2 at equal bytes,
 /// estimate); applied to every encode, probes and finals alike, so the probe
 /// size curve matches the final.
 const SHARPNESS: &CStr = c"2";

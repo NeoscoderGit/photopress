@@ -19,6 +19,7 @@ class AndroidEnvironment {
     required this.minSdkVersion,
     required this.targetTempDir,
     required this.target,
+    required this.manifestDir,
   });
 
   static void clangLinkerWrapper(List<String> args) {
@@ -53,6 +54,10 @@ class AndroidEnvironment {
 
   /// Target being built.
   final Target target;
+
+  /// Directory containing the crate's Cargo.toml (PhotoPress patch: used to
+  /// locate android-armv7.cmake next to it, see below).
+  final String manifestDir;
 
   bool ndkIsInstalled() {
     final ndkPath = path.join(sdkPath, 'ndk', ndkVersion);
@@ -150,7 +155,7 @@ class AndroidEnvironment {
     final toolTempDir =
         Platform.environment['CARGOKIT_TOOL_TEMP_DIR'] ?? targetTempDir;
 
-    return {
+    final result = {
       arKey: arValue,
       ccKey: ccValue,
       cfFlagsKey: cFlagsValue,
@@ -163,10 +168,26 @@ class AndroidEnvironment {
       '_CARGOKIT_NDK_LINK_TARGET': targetArg,
       '_CARGOKIT_NDK_LINK_CLANG': ccValue,
       'CARGOKIT_TOOL_TEMP_DIR': toolTempDir,
-      // PhotoPress patch: crate/.cargo/android-armv7.cmake (libaom) includes $ANDROID_NDK/build/cmake/android.toolchain.cmake.
+      // PhotoPress patch: android-armv7.cmake (libaom) includes $ANDROID_NDK/build/cmake/android.toolchain.cmake.
       'ANDROID_NDK': ndkPath,
       'ANDROID_NDK_HOME': ndkPath,
     };
+
+    // PhotoPress patch: libaom on armv7 needs NEON off (see bindings/flutter/android-armv7.cmake,
+    // staged next to the crate so pub.dev's archiver - which drops dot-folders - keeps it). Only
+    // set this if the environment doesn't already pin it (e.g. monorepo CLI builds via
+    // crate/.cargo/config.toml) and the cmake file actually exists next to the manifest.
+    if (target.rust == 'armv7-linux-androideabi') {
+      const envKey = 'CMAKE_TOOLCHAIN_FILE_armv7_linux_androideabi';
+      if (!Platform.environment.containsKey(envKey)) {
+        final cmakeFile = File(path.join(manifestDir, 'android-armv7.cmake'));
+        if (cmakeFile.existsSync()) {
+          result[envKey] = cmakeFile.absolute.path;
+        }
+      }
+    }
+
+    return result;
   }
 
   // Workaround for libgcc missing in NDK23, inspired by cargo-ndk

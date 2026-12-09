@@ -1,4 +1,4 @@
-//! Peak-memory regression (D2): a rotated 4000x3000 source must not peak higher
+//! Peak-memory regression: a rotated 4000x3000 source must not peak higher
 //! than the same photo unrotated. Each run is a child process (VmHWM is per
 //! process), re-invoking this test binary on `rss_child`.
 

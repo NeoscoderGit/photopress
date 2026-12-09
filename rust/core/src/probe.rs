@@ -1,4 +1,4 @@
-//! Probe image for the rate policy (`fast-round-one` D3): a mosaic of full-resolution tiles
+//! Probe image for the rate policy: a mosaic of full-resolution tiles
 //! cut evenly from the fitted image. It keeps the real texture and noise of the photo (a
 //! downscaled copy hides them), so bytes at a quality level scale to the full image with
 //! about half the spread of a downscaled probe, at the cost of a small encode.

@@ -1,4 +1,4 @@
-//! Pure-function encode/size-cap policy (D6).
+//! Pure-function encode/size-cap policy.
 
 use crate::ports::{Encoder, LayeredEncoder};
 use photopress_domain::{CompressSettings, LayeredImage, PixelBuf, PortError};
@@ -7,7 +7,7 @@ use std::fmt;
 /// Non-fatal outcome flag attached to an encode result.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SizeFlag {
-    /// The floor level was reached and the bytes still exceed the cap (D6).
+    /// The floor level was reached and the bytes still exceed the cap.
     OverSizeCap,
 }
 
@@ -33,7 +33,7 @@ impl fmt::Debug for SizeCapped {
 /// Encodes at `avif_level`; while over `size_cap_bytes`, steps the level down by
 /// `level_step` until it fits or the next level would fall below `floor_level`.
 /// The last encode at or above the floor is kept and flagged `OverSizeCap`.
-/// Only encoder failures are returned as errors, never size (D6).
+/// Only encoder failures are returned as errors, never size.
 pub fn size_cap<E: Encoder>(
     encoder: &E,
     src: &PixelBuf,

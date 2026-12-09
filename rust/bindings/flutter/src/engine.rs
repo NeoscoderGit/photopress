@@ -1,16 +1,18 @@
 //! Engine state and logic behind the frb surface; plain Rust so it tests without the bridge.
 
-use crate::api::{CompressedPhotoDto, DeviceTierDto, EngineFailure, ErrorCodeDto, PhotoFormatDto};
+use crate::api::{
+    CompressedPhotoDto, DeviceTierDto, EngineFailure, ErrorCodeDto, InputFormatDto, PhotoFormatDto,
+};
 use photopress_adapters::{
-    AvifEncoder, FirResizer, JpegDecoder, ProcMeminfo, RotateOrienter, WebpEncoder,
+    AvifEncoder, FirResizer, FormatDecoder, ProcMeminfo, RotateOrienter, WebpEncoder,
 };
 use photopress_core::codec::SizeFlag;
 use photopress_core::pipeline::{round1, MetaHint, Round1Input, Round1Ports};
 use photopress_core::ports::{DeviceInfo, Encoder, LayeredEncoder};
 use photopress_core::CoreError;
 use photopress_domain::{
-    CompressSettings, DeviceTier, ErrorCode, GovernorConfig, ImageFormat, OutputCodec,
-    SpeedGovernor,
+    CaptureExif, CompressSettings, DeviceTier, ErrorCode, GovernorConfig, ImageFormat, Orientation,
+    OutputCodec, PixelBuf, PixelFormat, SpeedGovernor,
 };
 use std::fs::File;
 use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -36,7 +38,7 @@ pub(crate) struct Engine {
 }
 
 #[cfg(test)]
-pub(crate) const ALL_CODES: [ErrorCodeDto; 14] = [
+pub(crate) const ALL_CODES: [ErrorCodeDto; 15] = [
     ErrorCodeDto::CorruptImage,
     ErrorCodeDto::TooLarge,
     ErrorCodeDto::EncodeFailed,
@@ -51,6 +53,7 @@ pub(crate) const ALL_CODES: [ErrorCodeDto; 14] = [
     ErrorCodeDto::Malformed,
     ErrorCodeDto::IoError,
     ErrorCodeDto::InvalidArgument,
+    ErrorCodeDto::UnsupportedFormat,
 ];
 
 #[cfg(test)]
@@ -70,6 +73,7 @@ pub(crate) fn code_name(code: ErrorCodeDto) -> &'static str {
         ErrorCodeDto::Malformed => "Malformed",
         ErrorCodeDto::IoError => "IoError",
         ErrorCodeDto::InvalidArgument => "InvalidArgument",
+        ErrorCodeDto::UnsupportedFormat => "UnsupportedFormat",
     }
 }
 
@@ -87,6 +91,7 @@ pub(crate) fn code_dto(code: ErrorCode) -> ErrorCodeDto {
         ErrorCode::InvalidSettings => ErrorCodeDto::InvalidSettings,
         ErrorCode::UnsupportedVersion => ErrorCodeDto::UnsupportedVersion,
         ErrorCode::Malformed => ErrorCodeDto::Malformed,
+        ErrorCode::UnsupportedFormat => ErrorCodeDto::UnsupportedFormat,
     }
 }
 
@@ -218,18 +223,36 @@ impl Engine {
         path: &str,
         format: PhotoFormatDto,
     ) -> Result<CompressedPhotoDto, EngineFailure> {
+        self.locked(|state| run_one(state, path, format))
+    }
+
+    /// Platform-decoded RGBA pixels through the same pipeline and lock as `compress`.
+    pub(crate) fn compress_pixels(
+        &self,
+        rgba: Vec<u8>,
+        width: u32,
+        height: u32,
+        stride: u32,
+        format: PhotoFormatDto,
+    ) -> Result<CompressedPhotoDto, EngineFailure> {
+        self.locked(|state| run_pixels(state, rgba, width, height, stride, format))
+    }
+
+    fn locked(
+        &self,
+        run: impl FnOnce(&EngineState) -> Result<CompressedPhotoDto, EngineFailure>,
+    ) -> Result<CompressedPhotoDto, EngineFailure> {
         // Both locks are held for the whole photo: one at a time per process, then per engine.
         let _process = PROCESS_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
         let mut state = self.lock();
-        let result = catch_unwind(AssertUnwindSafe(|| run_one(&state, path, format)))
-            .unwrap_or_else(|_| {
-                Err(failure(
-                    ErrorCodeDto::EncodeFailed,
-                    ErrorCode::EncodeFailed.as_u16(),
-                    "panic",
-                    "internal error".to_owned(),
-                ))
-            });
+        let result = catch_unwind(AssertUnwindSafe(|| run(&state))).unwrap_or_else(|_| {
+            Err(failure(
+                ErrorCodeDto::EncodeFailed,
+                ErrorCode::EncodeFailed.as_u16(),
+                "panic",
+                "internal error".to_owned(),
+            ))
+        });
         // The governor learns only from encoders that use the speed setting. libaom does; the WebP
         // encoder ignores it, so WebP times are not recorded (they would lower the AVIF speed for
         // nothing).
@@ -240,6 +263,20 @@ impl Engine {
         }
         result
     }
+}
+
+/// Formats the Rust decoders read in this build (the platform route adds HEIC, AVIF, RAW).
+pub(crate) fn rust_formats() -> Vec<InputFormatDto> {
+    let mut v = vec![InputFormatDto::Jpeg, InputFormatDto::Png];
+    if cfg!(feature = "webp") {
+        v.push(InputFormatDto::Webp);
+    }
+    v.extend([
+        InputFormatDto::Gif,
+        InputFormatDto::Bmp,
+        InputFormatDto::Tiff,
+    ]);
+    v
 }
 
 /// Test probe, process-wide: `run_one` bodies active now and the most seen at once, over all engines.
@@ -307,6 +344,90 @@ fn run_one(
     if path.is_empty() {
         return Err(invalid_argument("empty path"));
     }
+    let start = Instant::now();
+    let mut file = File::open(Path::new(path)).map_err(|e| io_failure("open", &e))?;
+    let meta = file.metadata().map_err(|e| io_failure("open", &e))?;
+    if meta.is_dir() {
+        return Err(invalid_argument("path is a directory"));
+    }
+    // Streamed, never read whole (a large source must not cost its size in RAM).
+    encode(
+        state,
+        Round1Input::Stream {
+            source: &mut file,
+            format: ImageFormat::Jpeg,
+        },
+        format,
+        start,
+    )
+}
+
+fn run_pixels(
+    state: &EngineState,
+    rgba: Vec<u8>,
+    width: u32,
+    height: u32,
+    stride: u32,
+    format: PhotoFormatDto,
+) -> Result<CompressedPhotoDto, EngineFailure> {
+    let _flight = FlightGuard::enter(state);
+    let start = Instant::now();
+    let pixels = checked_rgba(rgba, width, height, stride)?;
+    encode(
+        state,
+        Round1Input::Reduced {
+            pixels,
+            orientation: Orientation::Up,
+            exif: CaptureExif::empty(),
+        },
+        format,
+        start,
+    )
+}
+
+/// Validates the layout before the pipeline sees it: non-empty, stride covers a row, buffer
+/// covers the last row.
+fn checked_rgba(
+    rgba: Vec<u8>,
+    width: u32,
+    height: u32,
+    stride: u32,
+) -> Result<PixelBuf, EngineFailure> {
+    let bad = |m: &str| invalid_argument(m);
+    let w = usize::try_from(width).map_err(|_| bad("width"))?;
+    let h = usize::try_from(height).map_err(|_| bad("height"))?;
+    let stride = usize::try_from(stride).map_err(|_| bad("stride"))?;
+    if w == 0 || h == 0 {
+        return Err(bad("empty image"));
+    }
+    let row = w
+        .checked_mul(PixelFormat::Rgba8.bytes_per_pixel())
+        .ok_or_else(|| bad("width"))?;
+    if stride < row {
+        return Err(bad("stride smaller than a row"));
+    }
+    let need = (h - 1)
+        .checked_mul(stride)
+        .and_then(|n| n.checked_add(row))
+        .ok_or_else(|| bad("size"))?;
+    if rgba.len() < need {
+        return Err(bad("buffer shorter than height x stride"));
+    }
+    Ok(PixelBuf {
+        width,
+        height,
+        format: PixelFormat::Rgba8,
+        stride,
+        data: rgba,
+    })
+}
+
+fn encode(
+    state: &EngineState,
+    input: Round1Input<'_>,
+    format: PhotoFormatDto,
+    start: Instant,
+) -> Result<CompressedPhotoDto, EngineFailure> {
     let speed = state.governor.speed();
     // Same settings path as the CLI (`compress --codec webp`): WebP only swaps the codec, the
     // thumbnail then comes from the round-1 fallback (no layered encoder), like `layered_for`.
@@ -314,20 +435,17 @@ fn run_one(
     if format == PhotoFormatDto::Webp {
         settings.codec = OutputCodec::Webp;
     }
-    let start = Instant::now();
-    let mut file = File::open(Path::new(path)).map_err(|e| io_failure("open", &e))?;
-    let meta = file.metadata().map_err(|e| io_failure("open", &e))?;
-    if meta.is_dir() {
-        return Err(invalid_argument("path is a directory"));
-    }
     let avif = AvifEncoder::new();
     let webp = WebpEncoder::new();
     let (encoder, layered): (&dyn Encoder, Option<&dyn LayeredEncoder>) = match format {
         PhotoFormatDto::Avif => (&avif, Some(&avif)),
         PhotoFormatDto::Webp => (&webp, None),
     };
-    let (decoder, orienter, resizer) =
-        (JpegDecoder::new(), RotateOrienter::new(), FirResizer::new());
+    let (decoder, orienter, resizer) = (
+        FormatDecoder::new(),
+        RotateOrienter::new(),
+        FirResizer::new(),
+    );
     let ports = Round1Ports {
         decoder: &decoder,
         orienter: &orienter,
@@ -335,17 +453,7 @@ fn run_one(
         encoder,
         layered,
     };
-    // Streamed, never read whole (a large source must not cost its size in RAM).
-    let out = round1(
-        Round1Input::Stream {
-            source: &mut file,
-            format: ImageFormat::Jpeg,
-        },
-        &hint(),
-        &settings,
-        &ports,
-    )
-    .map_err(|e| failure_from_core(&e))?;
+    let out = round1(input, &hint(), &settings, &ports).map_err(|e| failure_from_core(&e))?;
     let elapsed_ms = u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX);
     Ok(CompressedPhotoDto {
         image: out.encoded,

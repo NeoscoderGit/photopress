@@ -154,14 +154,15 @@ class CargoKitPlugin implements Plugin<Project> {
             }
 
             // PhotoPress patch: build only the ABIs Flutter asks for (target-platform), so a phone
-            // debug run builds one ABI. Release ships the ARM ABIs only (decision, session 11):
+            // debug run builds one ABI. Release ships the ARM ABIs only:
             // Flutter's default target list includes android-x64, which is dropped here. x86_64
             // stays in debug and profile (emulator).
+            // Variants are configured for every build type, so an x86_64-only run (emulator profile)
+            // also configures release: fail only when the release cargo task actually runs.
+            boolean releaseWithoutArm = false
             if (buildType == "release") {
                 platforms = platforms.findAll { it != "android-x64" }
-                if (platforms.isEmpty()) {
-                    throw new GradleException("A release build needs android-arm64 or android-arm; x86_64 is for debug and profile only.")
-                }
+                releaseWithoutArm = platforms.isEmpty()
             }
 
             def cargoBuildDir = project.layout.buildDirectory.dir("build").get().asFile.path
@@ -196,6 +197,11 @@ class CargoKitPlugin implements Plugin<Project> {
                 t.pluginFile = CargoKitPlugin.file
                 // cargo is incremental itself; the JNI libraries must always be refreshed.
                 t.outputs.upToDateWhen { false }
+                if (releaseWithoutArm) {
+                    t.doFirst {
+                        throw new GradleException("A release build needs android-arm64 or android-arm; x86_64 is for debug and profile only.")
+                    }
+                }
                 }
             }
 

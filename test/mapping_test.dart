@@ -26,15 +26,15 @@ String describe(PhotoPressException e) => switch (e) {
 };
 
 void main() {
-  test('all 14 codes map one to one by name', () {
-    expect(gen.ErrorCodeDto.values, hasLength(14));
-    expect(PhotoPressErrorCode.values, hasLength(14));
+  test('all 15 codes map one to one by name', () {
+    expect(gen.ErrorCodeDto.values, hasLength(15));
+    expect(PhotoPressErrorCode.values, hasLength(15));
     for (final gen.ErrorCodeDto c in gen.ErrorCodeDto.values) {
       expect(mapErrorCode(c).name, c.name);
     }
     expect(
       gen.ErrorCodeDto.values.map((c) => mapErrorCode(c)).toSet(),
-      hasLength(14),
+      hasLength(15),
     );
   });
 

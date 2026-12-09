@@ -1,4 +1,4 @@
-//! `rebuild_full`: the full evidence file from a photo's layers (`add-layered-base-layers` D5).
+//! `rebuild_full`: the full evidence file from a photo's layers.
 //! Reader side, shared by the phone, the server addon and the CLI; nothing is re-encoded. The
 //! result is returned only if its SHA-256 equals the recorded `photo_sha256`, so a failed rebuild
 //! can never store a wrong image.

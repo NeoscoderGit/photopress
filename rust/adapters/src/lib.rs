@@ -9,8 +9,20 @@ mod avif;
 mod avif_decode_test;
 #[cfg(feature = "avif")]
 mod avif_layered;
+#[cfg(test)]
+mod decode_corpus_test;
+mod decode_gif_bmp;
+#[cfg(test)]
+mod decode_mem_test;
+mod decode_png;
+mod decode_tiff;
+#[cfg(feature = "webp")]
+mod decode_webp;
 mod device;
 mod exif;
+mod format_decoder;
+#[cfg(all(test, feature = "avif"))]
+mod format_e2e_test;
 #[cfg(feature = "fs")]
 mod fs_store;
 mod jpeg;
@@ -24,6 +36,7 @@ mod p256_sign;
 #[cfg(all(test, feature = "avif"))]
 mod pixel_test;
 mod resize;
+mod row_scaler;
 #[cfg(test)]
 mod rss_test;
 #[cfg(feature = "webp")]
@@ -34,6 +47,7 @@ mod zstd_codec;
 #[cfg(feature = "avif")]
 pub use avif::{level_to_quality, AvifEncoder, AvifTuning};
 pub use device::{parse_meminfo, ProcMeminfo};
+pub use format_decoder::FormatDecoder;
 #[cfg(feature = "fs")]
 pub use fs_store::FsPackStore;
 pub use jpeg::JpegDecoder;

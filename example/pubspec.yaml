@@ -39,6 +39,7 @@ dependencies:
   # Use with the CupertinoIcons class for iOS style icons.
   cupertino_icons: 1.0.9
   image_picker: 1.2.4
+  file_selector: 1.1.0
   path_provider: 2.1.6
   ffi: 2.2.0
 
@@ -68,6 +69,11 @@ flutter:
   # Synthetic fixture (plasma noise, seed 7), no real photo.
   assets:
     - assets/fixture.jpg
+    - assets/fixture.heic
+    - assets/fixture.avif
+    - assets/fixture_portrait.avif
+    # Small synthetic samples, one per input format (formats_test); rotated.heic carries irot.
+    - assets/formats/
 
   # To add assets to your application, add an assets section, like this:
   # assets:

@@ -1,4 +1,4 @@
-//! `Orienter` adapter (D8): pure-Rust orientation of tightly packed RGB8 pixels,
+//! `Orienter` adapter: pure-Rust orientation of tightly packed RGB8 pixels,
 //! all eight EXIF values. `Right` = EXIF 6 (rotate 90 clockwise), `Left` = 8
 //! (90 counter-clockwise), `Down` = 3 (180), `FlipH` = 2, `FlipV` = 4,
 //! `Transpose` = 5, `Transverse` = 7.

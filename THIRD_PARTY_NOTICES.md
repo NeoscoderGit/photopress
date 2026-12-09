@@ -78,10 +78,12 @@ Normal dependencies of `photopress-flutter` built for Android (`cargo tree -p ph
 | anyhow | 1.0.105 | MIT OR Apache-2.0 |
 | atomic | 0.5.3 | Apache-2.0/MIT |
 | backtrace | 0.3.77 | MIT OR Apache-2.0 |
+| bitflags | 2.13.2 | MIT OR Apache-2.0 |
 | block-buffer | 0.10.4 | MIT OR Apache-2.0 |
 | byteorder | 1.5.1 | Unlicense OR MIT |
 | cfg-if | 1.0.5 | MIT OR Apache-2.0 |
 | cpufeatures | 0.2.17 | MIT OR Apache-2.0 |
+| crc32fast | 1.5.6 | MIT OR Apache-2.0 |
 | crypto-common | 0.1.7 | MIT OR Apache-2.0 |
 | dart-sys | 4.1.5 | MIT OR Apache-2.0 |
 | delegate-attr | 0.3.1 | MIT |
@@ -89,6 +91,8 @@ Normal dependencies of `photopress-flutter` built for Android (`cargo tree -p ph
 | document-features | 0.2.12 | MIT OR Apache-2.0 |
 | env_filter | 0.1.4 | MIT OR Apache-2.0 |
 | fast_image_resize | 6.2.0 | MIT OR Apache-2.0 |
+| fdeflate | 0.3.7 | MIT OR Apache-2.0 |
+| flate2 | 1.1.11 | MIT OR Apache-2.0 |
 | flutter_rust_bridge | 2.13.0 | MIT |
 | flutter_rust_bridge_macros | 2.13.0 | MIT |
 | futures | 0.3.34 | MIT OR Apache-2.0 |
@@ -101,7 +105,9 @@ Normal dependencies of `photopress-flutter` built for Android (`cargo tree -p ph
 | futures-task | 0.3.34 | MIT OR Apache-2.0 |
 | futures-util | 0.3.34 | MIT OR Apache-2.0 |
 | generic-array | 0.14.7 | MIT |
+| gif | 0.13.3 | MIT OR Apache-2.0 |
 | gimli | 0.34.0 | MIT OR Apache-2.0 |
+| half | 2.7.1 | MIT OR Apache-2.0 |
 | hex | 0.4.3 | MIT OR Apache-2.0 |
 | jpeg-encoder | 0.7.1 | (MIT OR Apache-2.0) AND IJG |
 | lazy_static | 1.5.1 | MIT OR Apache-2.0 |
@@ -113,14 +119,17 @@ Normal dependencies of `photopress-flutter` built for Android (`cargo tree -p ph
 | log | 0.4.35 | MIT OR Apache-2.0 |
 | md-5 | 0.10.6 | MIT OR Apache-2.0 |
 | memchr | 2.8.3 | Unlicense OR MIT |
+| miniz_oxide | 0.8.9 | MIT OR Zlib OR Apache-2.0 |
 | miniz_oxide | 0.9.1 | MIT OR Zlib OR Apache-2.0 |
 | mozjpeg-sys | 2.2.3 | IJG AND Zlib AND BSD-3-Clause |
 | num-traits | 0.2.19 | MIT OR Apache-2.0 |
 | num_cpus | 1.17.0 | MIT OR Apache-2.0 |
 | object | 0.40.0 | Apache-2.0 OR MIT |
 | pin-project-lite | 0.2.19 | Apache-2.0 OR MIT |
+| png | 0.18.1 | MIT OR Apache-2.0 |
 | portable-atomic | 1.15.0 | Apache-2.0 OR MIT |
 | proc-macro2 | 1.0.107 | MIT OR Apache-2.0 |
+| quick-error | 2.0.1 | MIT/Apache-2.0 |
 | quote | 1.0.47 | MIT OR Apache-2.0 |
 | regex | 1.13.2 | MIT OR Apache-2.0 |
 | regex-automata | 0.4.19 | MIT OR Apache-2.0 |
@@ -130,14 +139,19 @@ Normal dependencies of `photopress-flutter` built for Android (`cargo tree -p ph
 | serde_core | 1.0.229 | MIT OR Apache-2.0 |
 | serde_derive | 1.0.229 | MIT OR Apache-2.0 |
 | sha2 | 0.10.9 | MIT OR Apache-2.0 |
+| simd-adler32 | 0.3.10 | MIT |
 | slab | 0.4.12 | MIT |
 | syn | 2.0.119 | MIT OR Apache-2.0 |
 | syn | 3.0.10 | MIT OR Apache-2.0 |
 | thiserror | 2.0.21 | MIT OR Apache-2.0 |
 | thiserror-impl | 2.0.21 | MIT OR Apache-2.0 |
 | threadpool | 1.8.1 | MIT/Apache-2.0 |
+| tiff | 0.11.3 | MIT |
 | tokio | 1.54.1 | MIT |
 | typenum | 1.20.1 | MIT OR Apache-2.0 |
 | unicode-ident | 1.0.27 | (MIT OR Apache-2.0) AND Unicode-3.0 |
 | webp | 0.3.1 | MIT OR Apache-2.0 |
+| weezl | 0.1.12 | MIT OR Apache-2.0 |
+| zerocopy | 0.8.66 | BSD-2-Clause OR Apache-2.0 OR MIT |
+| zerocopy-derive | 0.8.66 | BSD-2-Clause OR Apache-2.0 OR MIT |
 <!-- crates:end -->

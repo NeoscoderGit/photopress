@@ -234,9 +234,14 @@ pub enum ImageFormat {
     Jpeg,
     Heic,
     Avif,
+    Png,
+    Webp,
+    Gif,
+    Bmp,
+    Tiff,
 }
 
-/// EXIF metadata as parsed by the decoder adapter (D8). GPS is redacted from Debug,
+/// EXIF metadata as parsed by the decoder adapter. GPS is redacted from Debug,
 /// same rationale as `CaptureMeta`: optional fields are `None` when EXIF lacks them.
 #[derive(Clone, PartialEq)]
 pub struct CaptureExif {
@@ -275,7 +280,7 @@ impl fmt::Debug for CaptureExif {
     }
 }
 
-/// Source handed to `compress_photo` (D2). `Path` goes through the `Decoder` port
+/// Source handed to `compress_photo`. `Path` goes through the `Decoder` port
 /// (CLI/server); `Reduced` is supplied by the phone shim, which decodes cheaply
 /// itself and skips the port.
 #[derive(Clone, PartialEq)]
