@@ -3,9 +3,11 @@
 use crate::api::{
     CompressedPhotoDto, DeviceTierDto, EngineFailure, ErrorCodeDto, InputFormatDto, PhotoFormatDto,
 };
-use photopress_adapters::{
-    AvifEncoder, FirResizer, FormatDecoder, ProcMeminfo, RotateOrienter, WebpEncoder,
-};
+#[cfg(not(target_vendor = "apple"))]
+use photopress_adapters::ProcMeminfo;
+#[cfg(target_vendor = "apple")]
+use photopress_adapters::SysctlMemsize;
+use photopress_adapters::{AvifEncoder, FirResizer, FormatDecoder, RotateOrienter, WebpEncoder};
 use photopress_core::codec::SizeFlag;
 use photopress_core::pipeline::{round1, MetaHint, Round1Input, Round1Ports};
 use photopress_core::ports::{DeviceInfo, Encoder, LayeredEncoder};
@@ -165,7 +167,14 @@ fn hint() -> MetaHint {
 
 impl Engine {
     pub(crate) fn new() -> Result<Self, EngineFailure> {
-        Self::with_device_info(&ProcMeminfo::new())
+        #[cfg(target_vendor = "apple")]
+        {
+            Self::with_device_info(&SysctlMemsize::new())
+        }
+        #[cfg(not(target_vendor = "apple"))]
+        {
+            Self::with_device_info(&ProcMeminfo::new())
+        }
     }
 
     pub(crate) fn with_device_info(info: &dyn DeviceInfo) -> Result<Self, EngineFailure> {

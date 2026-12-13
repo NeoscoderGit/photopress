@@ -76,7 +76,8 @@ void main() {
     print('$asset: ${sw.elapsedMilliseconds} ms, ${p.width}x${p.height}');
     expect(p.totalBytes, lessThanOrEqualTo(80000));
     expect((p.width, p.height), (width, height));
-    expect(String.fromCharCodes(p.image.sublist(4, 8)), 'ftyp');
+    expect(String.fromCharCodes(p.image.sublist(0, 4)), 'RIFF');
+    expect(String.fromCharCodes(p.image.sublist(8, 12)), 'WEBP');
   }
 
   testWidgets('HEIC compresses where listed, else unsupportedFormat', (
@@ -118,6 +119,45 @@ void main() {
           (EngineFailure e) => e.code,
           'code',
           PhotoPressErrorCode.unsupportedFormat,
+        ),
+      ),
+    );
+  });
+
+  testWidgets('SVG gives unsupportedFormat', (_) async {
+    const String svgContent =
+        '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8">'
+        '<rect width="8" height="8" fill="red"/></svg>';
+    final File f = File('${dir.path}/tiny.svg')
+      ..writeAsStringSync(svgContent);
+    await expectLater(
+      engine.compressPhoto(f.path),
+      throwsA(
+        isA<EngineFailure>().having(
+          (EngineFailure e) => e.code,
+          'code',
+          PhotoPressErrorCode.unsupportedFormat,
+        ),
+      ),
+    );
+  });
+
+  testWidgets('truncated HEIC gives corruptImage where HEIC is listed', (
+    _,
+  ) async {
+    final String srcPath = await stage('fixture.heic');
+    final List<int> bytes = File(srcPath).readAsBytesSync();
+    final File f = File('${dir.path}/truncated.heic')
+      ..writeAsBytesSync(bytes.sublist(0, bytes.length ~/ 2));
+    await expectLater(
+      engine.compressPhoto(f.path),
+      throwsA(
+        isA<EngineFailure>().having(
+          (EngineFailure e) => e.code,
+          'code',
+          formats.contains(InputFormat.heic)
+              ? PhotoPressErrorCode.corruptImage
+              : PhotoPressErrorCode.unsupportedFormat,
         ),
       ),
     );

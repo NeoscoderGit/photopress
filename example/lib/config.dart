@@ -14,15 +14,15 @@ abstract final class Config {
   /// Hex CPU mask such as `0f`; empty means no pinning.
   static const String cpuMask = String.fromEnvironment('PHOTOPRESS_CPU_MASK');
 
-  /// Output format of the measurement run and the UI default: `avif` (default) or `webp`.
+  /// Output format of the measurement run and the UI default: `webp` (default) or `avif`.
   static const String format = String.fromEnvironment(
     'PHOTOPRESS_FORMAT',
-    defaultValue: 'avif',
+    defaultValue: 'webp',
   );
 
-  /// [format] as the package enum; anything but `webp` is AVIF.
+  /// [format] as the package enum; anything but `avif` is WebP.
   static PhotoFormat get photoFormat =>
-      format == 'webp' ? PhotoFormat.webp : PhotoFormat.avif;
+      format == 'avif' ? PhotoFormat.avif : PhotoFormat.webp;
 
   /// Run count of the manual batch button.
   static const int defaultBatch = 20;

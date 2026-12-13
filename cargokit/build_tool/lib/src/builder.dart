@@ -195,7 +195,27 @@ class RustBuilder {
     if (target.android != null) {
       return _buildAndroidEnv();
     }
-    return {};
+    return _buildAppleEnv();
+  }
+
+  // PhotoPress patch: x86_64-apple-ios (Intel-Mac iOS simulator) needs libaom-sys's
+  // CMake pointed at a toolchain file that forces iphonesimulator/C fallbacks (see
+  // bindings/flutter/ios-sim-x86_64.cmake, staged next to the crate so pub.dev's
+  // archiver - which drops dot-folders - keeps it); cmake-rs otherwise derives a nasm
+  // object format from CMAKE_SYSTEM_NAME=iOS that produces ELF, not macho64, objects.
+  Map<String, String> _buildAppleEnv() {
+    final result = <String, String>{};
+    if (target.rust == 'x86_64-apple-ios') {
+      const envKey = 'CMAKE_TOOLCHAIN_FILE_x86_64_apple_ios';
+      if (!Platform.environment.containsKey(envKey)) {
+        final cmakeFile =
+            File(path.join(environment.manifestDir, 'ios-sim-x86_64.cmake'));
+        if (cmakeFile.existsSync()) {
+          result[envKey] = cmakeFile.absolute.path;
+        }
+      }
+    }
+    return result;
   }
 
   Future<Map<String, String>> _buildAndroidEnv() {

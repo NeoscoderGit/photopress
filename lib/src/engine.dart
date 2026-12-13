@@ -1,3 +1,7 @@
+import 'dart:io' show Platform;
+
+import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
+    show ExternalLibrary;
 import 'package:meta/meta.dart';
 
 import 'mapping.dart';
@@ -17,8 +21,31 @@ final class PhotoPressEngine {
 
   static Future<void>? _bridgeReady;
 
+  /// Returns the [ExternalLibrary] handle for iOS/macOS, where the CocoaPods
+  /// framework name ('photopress') differs from frb's default stem. Returns
+  /// null on other platforms so frb uses its own loader.
+  static ExternalLibrary? _externalLibrary() {
+    if (Platform.isIOS || Platform.isMacOS) {
+      try {
+        // CocoaPods: the Rust build is wrapped in photopress.framework.
+        return ExternalLibrary.open('photopress.framework/photopress');
+      } on Object {
+        // fall through to the SwiftPM framework
+      }
+      try {
+        // Swift Package Manager: prebuilt dynamic PhotoPressRust.xcframework.
+        return ExternalLibrary.open('PhotoPressRust.framework/PhotoPressRust');
+      } on Object {
+        // Static pod linkage (-force_load): symbols are in the app binary.
+        return ExternalLibrary.process(iKnowHowToUseIt: true);
+      }
+    }
+    return null;
+  }
+
   static Future<void> _initBridge() async {
-    final Future<void> ready = _bridgeReady ??= RustLib.init();
+    final Future<void> ready =
+        _bridgeReady ??= RustLib.init(externalLibrary: _externalLibrary());
     try {
       await ready;
     } on Object {
@@ -72,8 +99,8 @@ final class PhotoPressEngine {
 
   /// Input formats this device can read: the Rust decoders (JPEG, PNG, WebP, GIF, BMP, TIFF)
   /// plus, on Android, the platform decoder's (HEIC and RAW on API 28+, AVIF on API 31+; none
-  /// of them below 28). iOS lists the Rust formats only. Static: it needs no engine. Loads the
-  /// native library on first use.
+  /// of them below 28) and, on iOS, ImageIO's (HEIC and RAW, AVIF on iOS 16+). Static: it
+  /// needs no engine. Loads the native library on first use.
   static Future<List<InputFormat>> supportedFormats() async {
     await _initBridge();
     final List<gen.InputFormatDto> rust = await gen.supportedFormats();
@@ -85,12 +112,14 @@ final class PhotoPressEngine {
   /// [PhotoPressErrorCode.unsupportedFormat]. Rust decodes first; on Android a file it cannot
   /// read (HEIC, AVIF, RAW) goes to the platform decoder, which shrinks it to the output frame.
   ///
+  /// The default output is WebP. Pass `format: PhotoFormat.avif` to opt in to AVIF.
+  ///
   /// At most one photo is compressed per app process: a second call anywhere in the process
   /// (same engine, another engine, another isolate) waits for the first, then completes.
   /// Throws [PhotoPressException] on failure.
   Future<CompressedPhoto> compressPhoto(
     String path, {
-    PhotoFormat format = PhotoFormat.avif,
+    PhotoFormat format = PhotoFormat.webp,
   }) async {
     _checkAlive();
     return compressWithPlatformFallback(

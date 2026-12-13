@@ -7,7 +7,8 @@ enum DeviceTier { low, mid, high }
 /// `PhotoPressEngine.supportedFormats`.
 enum InputFormat { jpeg, png, webp, gif, bmp, tiff, heic, avif, raw }
 
-/// Output image format of [CompressedPhoto.image]. AVIF is the default.
+/// Output image format of [CompressedPhoto.image]. WebP is the default; pass
+/// `format: PhotoFormat.avif` to opt in to AVIF.
 enum PhotoFormat { avif, webp }
 
 /// One compressed photo. EXIF, XMP and GPS are stripped from every output.

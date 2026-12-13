@@ -2,7 +2,8 @@ import 'package:flutter/services.dart';
 
 import 'types.dart';
 
-/// Channel of the Android plugin class (`PhotoPressPlugin`).
+/// Channel of the native plugin class `PhotoPressPlugin`: Java `ImageDecoder` on Android, Swift
+/// ImageIO (`CGImageSourceCreateThumbnailAtIndex`) on iOS. Both answer the same methods and codes.
 const MethodChannel platformDecodeChannel = MethodChannel(
   'dev.photopress/platform_decode',
 );
@@ -23,8 +24,9 @@ final class DecodedPixels {
   final int stride;
 }
 
-/// Formats the platform route adds on this device. Empty where there is no route (iOS, other
-/// platforms, Android below 9).
+/// Formats the platform route adds on this device (Android 9+ `ImageDecoder`, iOS ImageIO: HEIC,
+/// RAW, and AVIF where the OS reads it). Empty where there is no route (other platforms,
+/// Android below 9).
 Future<Set<InputFormat>> platformFormats() async {
   try {
     final List<String>? names = await platformDecodeChannel

@@ -46,7 +46,7 @@ mod zstd_codec;
 
 #[cfg(feature = "avif")]
 pub use avif::{level_to_quality, AvifEncoder, AvifTuning};
-pub use device::{parse_meminfo, ProcMeminfo};
+pub use device::{parse_meminfo, ProcMeminfo, SysctlMemsize};
 pub use format_decoder::FormatDecoder;
 #[cfg(feature = "fs")]
 pub use fs_store::FsPackStore;

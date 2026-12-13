@@ -4,14 +4,34 @@
 # On a tag vX.Y.Z push:
 #   1. precompile: cargokit `precompile-binaries` for 3 Android ABIs, signed (ed25519) with the secret
 #      CARGOKIT_PRIVATE_KEY, uploaded to the mirror's Releases (tag precompiled_<crate hash>).
-#   2. publish: pub.dev automated publishing (OIDC), runs after precompile, gated by the `pub.dev`
-#      environment's required reviewer (configure in repo Settings → Environments).
+#   2. precompile-apple (macos-15, after precompile): the same for aarch64-apple-ios,
+#      aarch64-apple-ios-sim and x86_64-apple-ios (static libraries for the CocoaPods route), into the
+#      SAME precompiled_<crate hash> release with the same key. It runs after `precompile` (needs:)
+#      because cargokit's get-or-create-release step is not safe against two jobs creating the release
+#      at once; asset names are per target, so the two jobs never touch the same file. Then it checks
+#      all six targets with `verify-binaries`. No-op unless ios/photopress.podspec is staged.
+#   3. apple-xcframework: no-op unless ios/photopress/Package.swift is staged. Builds the Rust engine's
+#      iOS xcframework, zips it, uploads the zip to the vX.Y.Z GitHub release and computes its SwiftPM
+#      checksum.
+#   4. ios-check (macos-15, after precompile-apple): example app on the iOS simulator (SwiftPM route,
+#      integration tests), then a release build with no Rust reachable that must use the prebuilts
+#      from step 2 (CocoaPods route). No-op unless ios/photopress.podspec is staged.
+#   5. publish: pub.dev automated publishing (OIDC), runs after all of the above, gated by the
+#      `pub.dev` environment's required reviewer (configure in repo Settings -> Environments).
+#      When apple-xcframework ran, it first patches Package.swift's binaryTarget to the release URL
+#      and checksum.
+#
+# Manual run (workflow_dispatch on the mirror's main branch, no tag): the build jobs run as a dry run;
+# every step that uploads or publishes (and the tag-vs-pubspec check) is skipped, and `publish` does not
+# run. Dispatch caveats: precompile-apple only compiles the three Apple targets (nothing is uploaded, so
+# the no-Rust build in ios-check is skipped too), and precompile only builds the example's Android APK.
 name: release
 
 on:
   push:
     tags:
       - 'v*'
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -33,6 +53,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
 
       - name: Check tag matches pubspec version
+        if: startsWith(github.ref, 'refs/tags/v')
         run: |
           v=$(sed -n 's/^version: *//p' pubspec.yaml | head -n1)
           test "v$v" = "${GITHUB_REF_NAME}" || { echo "tag ${GITHUB_REF_NAME} != pubspec $v"; exit 1; }
@@ -58,6 +79,7 @@ jobs:
           channel: stable
 
       - name: Precompile and upload signed binaries
+        if: startsWith(github.ref, 'refs/tags/v')
         env:
           PRIVATE_KEY: ${{ secrets.CARGOKIT_PRIVATE_KEY }}  # cargokit reads PRIVATE_KEY
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -76,10 +98,298 @@ jobs:
             --android-min-sdk-version "$MIN_SDK" \
             --verbose
 
+      # Dry run (manual dispatch): nothing is uploaded; build the example's Android APK from source so the
+      # toolchain, NDK and cargokit setup are exercised.
+      - name: Dry run - build the example APK (arm64)
+        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+        working-directory: example
+        env:
+          CARGO_BUILD_JOBS: '4'
+        run: |
+          flutter pub get
+          flutter build apk --release --target-platform android-arm64
+
+  # Signed, precompiled Apple static libraries (CocoaPods route) in the same precompiled_<hash> release as
+  # the Android ones. cargokit names assets <rust triple>_libphotopress_flutter.a (+ .sig) and its pod build
+  # (build_pod.dart -> ArtifactProvider) downloads one per target, lipo-ing the two simulator slices.
+  # Needs `precompile` so the release already exists (see the header). Re-running is safe: cargokit skips a
+  # target whose artifacts are already in the release. No-op until ios/photopress.podspec is staged;
+  # hashFiles can't gate a job-level `if`, so the first step checks and the rest skip via its output.
+  precompile-apple:
+    needs: [precompile]
+    runs-on: macos-15
+    timeout-minutes: 120
+    permissions:
+      contents: write  # cargokit uploads assets to the precompiled_<hash> release
+    env:
+      # mozjpeg fails to link ___chkstk_darwin without it; the Pods build uses the podspec's 13.0.
+      IPHONEOS_DEPLOYMENT_TARGET: '13.0'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+
+      - name: Check whether iOS ships in this package yet
+        id: gate
+        run: |
+          if [ -f ios/photopress.podspec ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "ios/photopress.podspec not present: skipping (iOS not shipped in this release yet)"
+          fi
+
+      - name: Check tag matches pubspec version
+        if: steps.gate.outputs.present == 'true' && startsWith(github.ref, 'refs/tags/v')
+        run: |
+          v=$(sed -n 's/^version: *//p' pubspec.yaml | head -n1)
+          test "v$v" = "${GITHUB_REF_NAME}" || { echo "tag ${GITHUB_REF_NAME} != pubspec $v"; exit 1; }
+
+      - name: Install nasm and cmake
+        if: steps.gate.outputs.present == 'true'
+        run: brew install nasm cmake
+
+      - name: Install Rust (toolchain pinned in rust/rust-toolchain.toml) plus iOS targets
+        if: steps.gate.outputs.present == 'true'
+        working-directory: rust
+        run: |
+          rustup show active-toolchain || rustup toolchain install
+          rustup target add aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios
+          rustc --version
+          xcodebuild -version
+          sw_vers
+
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2  # v2.23.0
+        if: steps.gate.outputs.present == 'true'
+        with:
+          channel: stable
+
+      - name: Precompile and upload signed binaries
+        if: steps.gate.outputs.present == 'true' && startsWith(github.ref, 'refs/tags/v')
+        env:
+          PRIVATE_KEY: ${{ secrets.CARGOKIT_PRIVATE_KEY }}  # cargokit reads PRIVATE_KEY
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CARGOKIT_TOOL_TEMP_DIR: ${{ runner.temp }}/cargokit_tool
+        run: |
+          test -n "$PRIVATE_KEY" || { echo "secret CARGOKIT_PRIVATE_KEY is not set"; exit 1; }
+          bash "$GITHUB_WORKSPACE/cargokit/run_build_tool.sh" precompile-binaries \
+            --repository "${GITHUB_REPOSITORY}" \
+            --manifest-dir "$GITHUB_WORKSPACE/rust/bindings/flutter" \
+            --target aarch64-apple-ios \
+            --target aarch64-apple-ios-sim \
+            --target x86_64-apple-ios \
+            --verbose
+
+      - name: Verify all six published targets (signature and presence)
+        if: steps.gate.outputs.present == 'true' && startsWith(github.ref, 'refs/tags/v')
+        env:
+          CARGOKIT_TOOL_TEMP_DIR: ${{ runner.temp }}/cargokit_verify
+        run: |
+          bash "$GITHUB_WORKSPACE/cargokit/run_build_tool.sh" verify-binaries \
+            --manifest-dir "$GITHUB_WORKSPACE/rust/bindings/flutter" | tee "$RUNNER_TEMP/verify.txt"
+          for t in aarch64-linux-android armv7-linux-androideabi x86_64-linux-android \
+                   aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios; do
+            grep -Eq "^Checking $t\.\.\. +OK$" "$RUNNER_TEMP/verify.txt" || { echo "verify-binaries: $t is not OK"; exit 1; }
+          done
+
+      # Dry run (manual dispatch): nothing is uploaded, so only prove the three targets compile.
+      - name: Dry run - build the engine for the three Apple targets
+        if: steps.gate.outputs.present == 'true' && !startsWith(github.ref, 'refs/tags/v')
+        working-directory: rust
+        env:
+          CMAKE_TOOLCHAIN_FILE_x86_64_apple_ios: ${{ github.workspace }}/rust/bindings/flutter/ios-sim-x86_64.cmake
+        run: |
+          for t in aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios; do
+            cargo build --release -p photopress-flutter --target "$t"
+          done
+
+  # Example app on the iOS simulator, then a release build without Rust. Which route is tested where:
+  #  - SwiftPM (Flutter's default, so what the simulator build and the integration tests use). Its
+  #    binaryTarget points at the local ios/photopress/Frameworks/PhotoPressRust.xcframework, so
+  #    tool/build_ios_xcframework.sh runs first (needs Rust; the runner has it).
+  #  - CocoaPods (SwiftPM turned off) for the no-Rust release build: the pod build is the route that
+  #    downloads the prebuilts from precompile-apple. The SwiftPM route can't be tested without Rust because
+  #    the real binaryTarget URL only exists after publish patches it.
+  # The checkout folder is named `photopress` here, so SwiftPM accepts it as the plugin's package identity
+  # (in the monorepo the example pins CocoaPods because the folder is `flutter`; staging drops that pin).
+  ios-check:
+    needs: [precompile-apple]
+    runs-on: macos-15
+    timeout-minutes: 150
+    permissions:
+      contents: read
+    env:
+      # The staged tree has no rust/.cargo/ (pub.dev drops dot-folders), so the config.toml that sets this in the
+      # monorepo is absent: without it libaom's x86_64-apple-ios build emits ELF asm objects and linking fails.
+      # (cargokit's pod build and precompile-binaries set it themselves.)
+      CMAKE_TOOLCHAIN_FILE_x86_64_apple_ios: ${{ github.workspace }}/rust/bindings/flutter/ios-sim-x86_64.cmake
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+
+      - name: Check whether iOS ships in this package yet
+        id: gate
+        run: |
+          if [ -f ios/photopress.podspec ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "ios/photopress.podspec not present: skipping (iOS not shipped in this release yet)"
+          fi
+
+      - name: Install nasm and cmake
+        if: steps.gate.outputs.present == 'true'
+        run: brew install nasm cmake
+
+      - name: Install Rust (toolchain pinned in rust/rust-toolchain.toml) plus iOS targets
+        if: steps.gate.outputs.present == 'true'
+        working-directory: rust
+        run: |
+          rustup show active-toolchain || rustup toolchain install
+          rustup target add aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios
+          rustc --version
+          xcodebuild -version
+          sw_vers
+
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2  # v2.23.0
+        if: steps.gate.outputs.present == 'true'
+        with:
+          channel: stable
+
+      - name: Build the Rust xcframework (SwiftPM binaryTarget)
+        if: steps.gate.outputs.present == 'true'
+        run: |
+          flutter config --enable-swift-package-manager
+          bash tool/build_ios_xcframework.sh
+
+      - name: Build the example for the simulator (SwiftPM)
+        if: steps.gate.outputs.present == 'true'
+        working-directory: example
+        run: |
+          flutter pub get
+          flutter build ios --simulator --debug
+
+      - name: Integration tests on a booted iPhone simulator
+        if: steps.gate.outputs.present == 'true'
+        timeout-minutes: 45
+        working-directory: example
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          best = None
+          for rt, devs in json.load(sys.stdin)["devices"].items():
+              if "SimRuntime.iOS-" not in rt:
+                  continue
+              ver = tuple(int(x) for x in rt.rsplit("iOS-", 1)[1].split("-"))
+              for d in devs:
+                  if d["name"].startswith("iPhone") and d.get("isAvailable", True) and (best is None or ver > best[0]):
+                      best = (ver, d["udid"], d["name"], rt)
+          print(best[1] if best else "")
+          ')
+          test -n "$UDID" || { echo "no available iPhone simulator"; xcrun simctl list devices; exit 1; }
+          echo "simulator: $UDID"
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+          flutter test integration_test -d "$UDID"
+          xcrun simctl shutdown "$UDID" || true
+
+      # Tag runs only: on a manual dispatch precompile-apple uploads nothing, so there are no prebuilts.
+      # Rust is made unreachable: HOME points at a scratch dir (cargokit looks in $HOME/.cargo/bin before
+      # PATH) and PATH loses every directory that holds rustup. use_precompiled_binaries is forced on, so a
+      # missing prebuilt falls back to a source build, which needs rustup and fails here: that makes the
+      # step a proof that the signed prebuilts from precompile-apple were used.
+      - name: Release build without Rust (prebuilts, CocoaPods)
+        if: steps.gate.outputs.present == 'true' && startsWith(github.ref, 'refs/tags/v')
+        timeout-minutes: 45
+        working-directory: example
+        run: |
+          rm -rf ../ios/photopress/Frameworks
+          printf 'use_precompiled_binaries: true\nverbose_logging: true\n' > cargokit_options.yaml
+          flutter clean
+          flutter pub get
+          REAL_PUB_CACHE="${PUB_CACHE:-$HOME/.pub-cache}"
+          SCRATCH="$(mktemp -d)"
+          CLEAN_PATH=""
+          IFS=: read -ra DIRS <<< "$PATH"
+          for d in "${DIRS[@]}"; do
+            if [ -e "$d/rustup" ] || [ -e "$d/cargo" ] || [ -e "$d/rustc" ]; then continue; fi
+            CLEAN_PATH="${CLEAN_PATH:+$CLEAN_PATH:}$d"
+          done
+          export HOME="$SCRATCH" PATH="$CLEAN_PATH" PUB_CACHE="$REAL_PUB_CACHE" CI=true
+          ! command -v rustup && ! command -v cargo && ! command -v rustc || { echo "Rust is still reachable"; exit 1; }
+          flutter config --no-enable-swift-package-manager --no-analytics
+          flutter build ios --release --no-codesign --no-pub
+
+  # No-op until ios/photopress/Package.swift ships in the staged tree. hashFiles can't gate a job-level
+  # `if`, so the first step checks and the rest skip via its output instead.
+  apple-xcframework:
+    runs-on: macos-15
+    timeout-minutes: 90
+    permissions:
+      contents: write  # uploads the xcframework zip to the vX.Y.Z GitHub release
+    env:
+      # The staged tree has no rust/.cargo/ (pub.dev drops dot-folders), so the config.toml that sets this in the
+      # monorepo is absent: without it libaom's x86_64-apple-ios build emits ELF asm objects and linking fails.
+      # (cargokit's pod build and precompile-binaries set it themselves.)
+      CMAKE_TOOLCHAIN_FILE_x86_64_apple_ios: ${{ github.workspace }}/rust/bindings/flutter/ios-sim-x86_64.cmake
+    outputs:
+      checksum: ${{ steps.checksum.outputs.checksum }}
+      url: ${{ steps.upload.outputs.url }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+
+      - name: Check whether iOS ships in this package yet
+        id: gate
+        run: |
+          if [ -f ios/photopress/Package.swift ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "ios/photopress/Package.swift not present: skipping (iOS not shipped in this release yet)"
+          fi
+
+      - name: Install nasm and cmake
+        if: steps.gate.outputs.present == 'true'
+        run: brew install nasm cmake
+
+      - name: Install Rust (toolchain pinned in rust/rust-toolchain.toml) plus iOS targets
+        if: steps.gate.outputs.present == 'true'
+        working-directory: rust
+        run: |
+          rustup show active-toolchain || rustup toolchain install
+          rustup target add aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios
+          rustc --version
+
+      - name: Build and zip the xcframework
+        if: steps.gate.outputs.present == 'true'
+        run: bash tool/build_ios_xcframework.sh --zip "$RUNNER_TEMP/PhotoPressRust.xcframework.zip"
+
+      - name: Compute SwiftPM checksum
+        if: steps.gate.outputs.present == 'true'
+        id: checksum
+        run: |
+          sum=$(swift package compute-checksum "$RUNNER_TEMP/PhotoPressRust.xcframework.zip")
+          echo "checksum=$sum" >> "$GITHUB_OUTPUT"
+
+      - name: Create the release if it doesn't exist
+        if: steps.gate.outputs.present == 'true' && startsWith(github.ref, 'refs/tags/v')
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || \
+            gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" --notes "Automated release"
+
+      - name: Upload the xcframework zip to the release
+        if: steps.gate.outputs.present == 'true' && startsWith(github.ref, 'refs/tags/v')
+        id: upload
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release upload "$GITHUB_REF_NAME" "$RUNNER_TEMP/PhotoPressRust.xcframework.zip" --clobber
+          echo "url=https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/PhotoPressRust.xcframework.zip" >> "$GITHUB_OUTPUT"
+
   # pub.dev automated publishing is on for NeoscoderGit/photopress, tag pattern v{{version}}.
   # To pause it, add `if: ${{ false }}` here.
   publish:
-    needs: precompile
+    if: startsWith(github.ref, 'refs/tags/v')  # never on a manual dispatch
+    needs: [precompile, precompile-apple, apple-xcframework, ios-check]
     runs-on: ubuntu-24.04
     environment: pub.dev  # optional: add required reviewers in the repo settings
     permissions:
@@ -91,5 +401,40 @@ jobs:
         with:
           channel: stable
       - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b  # v1.8.2; exchanges the OIDC token for a pub.dev credential
+
+      - name: Patch Package.swift's binaryTarget to the release URL + checksum
+        if: ${{ needs.apple-xcframework.outputs.url != '' }}
+        env:
+          XCFRAMEWORK_URL: ${{ needs.apple-xcframework.outputs.url }}
+          XCFRAMEWORK_CHECKSUM: ${{ needs.apple-xcframework.outputs.checksum }}
+        run: |
+          python3 - <<'EOF'
+          import os
+          import re
+          import sys
+
+          path = "ios/photopress/Package.swift"
+          if not os.path.isfile(path):
+              sys.exit(0)  # iOS not shipped in this package yet: nothing to patch
+
+          checksum = os.environ["XCFRAMEWORK_CHECKSUM"]
+          url = os.environ["XCFRAMEWORK_URL"]
+          if not re.fullmatch(r"[0-9a-f]{64}", checksum):
+              sys.exit(f"checksum must be 64 lowercase hex chars, got {checksum!r}")
+
+          text = open(path, encoding="utf-8").read()
+          start, end = "// photopress:binary-begin", "// photopress:binary-end"
+          if text.count(start) != 1 or text.count(end) != 1:
+              sys.exit("Package.swift: binary-begin/binary-end markers not found exactly once")
+          # One line between the (indented) markers; keep its indentation.
+          pattern = re.compile(r"(" + re.escape(start) + r"\n)([ \t]*)[^\n]*\n([ \t]*" + re.escape(end) + r")")
+          line = f'.binaryTarget(name: "PhotoPressRust", url: "{url}", checksum: "{checksum}"),'
+          out, n = pattern.subn(lambda m: f"{m.group(1)}{m.group(2)}{line}\n{m.group(3)}", text)
+          if n != 1:
+              sys.exit("Package.swift: could not replace the binaryTarget line between the markers")
+          open(path, "w", encoding="utf-8").write(out)
+          assert url in out
+          EOF
+
       - name: Publish
         run: flutter pub publish --force

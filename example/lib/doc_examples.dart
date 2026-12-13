@@ -33,7 +33,7 @@ Widget? handle(PhotoPressException e) {
   }
 }
 
-/// Format choice: AVIF is the default; WebP for a backend that does not take AVIF yet.
+/// Format choice: WebP is the default; pass `format: PhotoFormat.avif` to opt in to AVIF.
 Future<CompressedPhoto> compressForUpload(
   PhotoPressEngine engine,
   String path, {

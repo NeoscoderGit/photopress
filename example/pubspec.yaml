@@ -60,6 +60,8 @@ dev_dependencies:
 
 # The following section is specific to Flutter packages.
 flutter:
+  # Swift Package Manager stays at its default (on) here: this package's folder is named `photopress`,
+  # which SwiftPM uses as the plugin's package identity.
 
   # The following line ensures that the Material Icons font is
   # included with your application, so that you can use the icons in

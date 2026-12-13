@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.0
+
+### Changed
+- **BREAKING: Flutter package `compressPhoto` defaults to `PhotoFormat.webp`** (was AVIF). AVIF stays available per call (`format: PhotoFormat.avif`). WebP displays on every supported Android (7+) and iOS (13+) version; AVIF needs Android 12+ or iOS 16+ to display. The Rust engine's own default (CLI, server) is unchanged, still AVIF.
+
+### Added
+- iOS support for the Flutter package: minimum iOS 13.0. A Swift plugin (`PhotoPressPlugin`) answers the same `dev.photopress/platform_decode` channel as Android, decoding HEIC/HEIF, AVIF (iOS 16+) and RAW through ImageIO, bounded to the output frame size. A truncated HEIC gives `corruptImage` (ISO-BMFF completeness check; ImageIO itself can report a truncated file as complete).
+- CocoaPods: real podspec metadata (BSD-3-Clause, Neoscoder, homepage), builds the Rust engine from source or downloads the signed prebuilt library, same as Android.
+
 ## 0.2.0
 
 ### Added

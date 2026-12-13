@@ -91,10 +91,11 @@ void main() {
     expect(photo.preview[1], 0xD8);
     expect(photo.width, lessThanOrEqualTo(1920));
     expect(photo.height, lessThanOrEqualTo(1080));
-    expect(photo.format, PhotoFormat.avif);
+    expect(photo.format, PhotoFormat.webp);
     expect(photo.image, isNotEmpty);
-    // AVIF is an ISO-BMFF file: 'ftyp' at byte 4.
-    expect(String.fromCharCodes(photo.image.sublist(4, 8)), 'ftyp');
+    // WebP: RIFF container at byte 0, 'WEBP' at byte 8.
+    expect(String.fromCharCodes(photo.image.sublist(0, 4)), 'RIFF');
+    expect(String.fromCharCodes(photo.image.sublist(8, 12)), 'WEBP');
   });
 
   testWidgets('WebP: RIFF/WEBP, inside the budget and the frame, no metadata', (
@@ -171,8 +172,8 @@ void main() {
     // far below a healthy rate, so a blocked UI isolate fails and a slow emulator passes.
     final int minFrames = (wall.elapsedMilliseconds * 2 ~/ 1000).clamp(3, 1000);
     expect(frames, greaterThanOrEqualTo(minFrames));
-    expect(background.format, 'avif');
-    expect(String.fromCharCodes(background.head.sublist(4, 8)), 'ftyp');
+    expect(background.format, 'webp');
+    expect(String.fromCharCodes(background.head.sublist(0, 4)), 'RIFF');
     expect(background.totalBytes, lessThanOrEqualTo(80000));
     expect(background.width, lessThanOrEqualTo(1920));
     expect(background.height, lessThanOrEqualTo(1080));
@@ -180,7 +181,7 @@ void main() {
     // independent state, so only the limits above are asserted.
     expect(background.width, main.width);
     expect(background.height, main.height);
-    expect(main.format, PhotoFormat.avif);
+    expect(main.format, PhotoFormat.webp);
     expect(main.totalBytes, lessThanOrEqualTo(80000));
     // One photo per process: the active spans [end - elapsed, end] must not overlap. `elapsed`
     // starts after the process lock, so a waiting call does not count its wait. 150 ms slack
