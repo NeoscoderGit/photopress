@@ -298,9 +298,14 @@ jobs:
       - name: Release build without Rust (prebuilts, CocoaPods)
         if: steps.gate.outputs.present == 'true' && startsWith(github.ref, 'refs/tags/v')
         timeout-minutes: 45
-        working-directory: example
         run: |
-          rm -rf ../ios/photopress/Frameworks ../ios/photopress/.build ../ios/photopress/.swiftpm
+          # A fresh copy of the committed tree at a new path: the SwiftPM build and tests above leave an xcframework, generated
+          # packages and DerivedData keyed on this path, which made xcodebuild resolve SwiftPM packages here.
+          CLEAN_REPO="$RUNNER_TEMP/cocoapods-check"
+          rm -rf "$CLEAN_REPO" "$HOME/Library/Developer/Xcode/DerivedData"
+          mkdir -p "$CLEAN_REPO"
+          git -C "$GITHUB_WORKSPACE" archive HEAD | tar -x -C "$CLEAN_REPO"
+          cd "$CLEAN_REPO/example"
           printf 'use_precompiled_binaries: true\nverbose_logging: true\n' > cargokit_options.yaml
           REAL_PUB_CACHE="${PUB_CACHE:-$HOME/.pub-cache}"
           SCRATCH="$(mktemp -d)"
@@ -312,10 +317,8 @@ jobs:
           done
           export HOME="$SCRATCH" PATH="$CLEAN_PATH" PUB_CACHE="$REAL_PUB_CACHE" CI=true
           ! command -v rustup && ! command -v cargo && ! command -v rustc || { echo "Rust is still reachable"; exit 1; }
-          # SwiftPM off before clean and pub get: pub get otherwise regenerates the SwiftPM plugin package, which
-          # points at the xcframework removed above, and xcodebuild fails to resolve packages.
+          # SwiftPM off before pub get, so no SwiftPM plugin package is generated.
           flutter config --no-enable-swift-package-manager --no-analytics
-          flutter clean
           flutter pub get
           flutter build ios --release --no-codesign --no-pub
 
