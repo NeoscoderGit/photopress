@@ -250,7 +250,8 @@ void main() {
     final List<CompressedPhoto> photos = await Future.wait(
       <Future<CompressedPhoto>>[first, second],
     );
-    expect(done, <int>[1, 2]);
+    // The engine runs one photo at a time (Rust process lock); it does not promise FIFO order.
+    expect(done, unorderedEquals(<int>[1, 2]));
     for (final CompressedPhoto p in photos) {
       expect(p.totalBytes, lessThanOrEqualTo(80000));
     }
