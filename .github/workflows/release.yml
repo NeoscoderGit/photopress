@@ -300,10 +300,8 @@ jobs:
         timeout-minutes: 45
         working-directory: example
         run: |
-          rm -rf ../ios/photopress/Frameworks
+          rm -rf ../ios/photopress/Frameworks ../ios/photopress/.build ../ios/photopress/.swiftpm
           printf 'use_precompiled_binaries: true\nverbose_logging: true\n' > cargokit_options.yaml
-          flutter clean
-          flutter pub get
           REAL_PUB_CACHE="${PUB_CACHE:-$HOME/.pub-cache}"
           SCRATCH="$(mktemp -d)"
           CLEAN_PATH=""
@@ -314,7 +312,11 @@ jobs:
           done
           export HOME="$SCRATCH" PATH="$CLEAN_PATH" PUB_CACHE="$REAL_PUB_CACHE" CI=true
           ! command -v rustup && ! command -v cargo && ! command -v rustc || { echo "Rust is still reachable"; exit 1; }
+          # SwiftPM off before clean and pub get: pub get otherwise regenerates the SwiftPM plugin package, which
+          # points at the xcframework removed above, and xcodebuild fails to resolve packages.
           flutter config --no-enable-swift-package-manager --no-analytics
+          flutter clean
+          flutter pub get
           flutter build ios --release --no-codesign --no-pub
 
   # No-op until ios/photopress/Package.swift ships in the staged tree. hashFiles can't gate a job-level
